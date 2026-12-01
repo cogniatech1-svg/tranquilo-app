@@ -2,25 +2,79 @@
 
 > "Ajustes pequeños para llegar tranquilo a fin de mes."
 
-Tranquilo es una PWA (Progressive Web App) de finanzas personales diseñada para Latinoamérica. Permite registrar gastos, gestionar bolsillos de presupuesto y visualizar el estado financiero mensual con un sistema de semáforo visual.
+Tranquilo es una PWA (Progressive Web App) de finanzas personales diseñada para Latinoamérica. Permite registrar gastos e ingresos, gestionar bolsillos de presupuesto, hacer seguimiento de inversiones y visualizar el estado financiero del mes y del año con un sistema de semáforo visual.
 
 ---
 
 ## Características
 
-- **Semáforo visual**: el hero de la app cambia de color según el estado del mes
-  - Verde (tranquilo) → gastos < 85% del presupuesto proporcional
-  - Ámbar (ajustado) → 85–115%
-  - Rojo (riesgo) → > 115%
-- **Bolsillos de presupuesto**: categorías personalizables con presupuesto propio; el usuario los crea, edita y elimina libremente
-- **Ingresos**: registro de ingreso mensual fijo + ingresos extra puntuales
-- **Histórico**: los meses anteriores se archivan automáticamente al cambiar de mes
-- **Insights**: análisis de patrones de gasto, predicciones y comparativos
-- **Exportar datos**: JSON y CSV (compatible con Excel)
-- **Soporte multi-país**: Colombia, México, Argentina, Chile, España, Perú y más
-- **Autenticación con Google**: cuenta real con sincronización entre dispositivos
-- **Modo invitado**: uso sin cuenta, datos guardados en el dispositivo
-- **Instalable**: funciona como app nativa en Android e iOS (PWA)
+- **Semáforo visual**: el hero de Inicio cambia de color según el estado del mes
+  - Verde → el gasto va dentro de lo esperado a la fecha (`día / días del mes × presupuesto`)
+  - Ámbar → el gasto supera lo esperado a la fecha, pero no el presupuesto
+  - Rojo → el gasto supera el presupuesto, o los bolsillos asignan más que el presupuesto
+- **Bolsillos de presupuesto**: categorías con presupuesto propio que el usuario crea, edita y elimina. En Inicio cada bolsillo se despliega para ver sus gastos
+- **Ingresos**: ingreso mensual fijo e ingresos extra. Un ingreso extra se guarda en el mes de la fecha elegida, también si es un mes anterior
+- **Inversiones**: inversiones con valor total opcional e intereses, y sus pagos (abonos). Se pueden crear, editar y borrar
+- **Arrastre entre meses**: balance acumulado de los meses anteriores
+- **Historial y balance anual**: en Presupuesto
+- **Insights**: avisos y proyecciones en Inicio
+- **Exportar e importar**: exportación a CSV; importación desde CSV
+- **Registro por voz** de gastos e ingresos (según soporte del navegador)
+- **Países**: Colombia, México y Chile
+- **Cuenta**: Google o correo y contraseña, con sincronización entre dispositivos
+- **Modo sin cuenta**: la app funciona sin iniciar sesión
+- **Instalable** como PWA
+
+---
+
+## Pantallas
+
+| Pestaña     | Qué muestra                                                                                                                                         |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inicio      | Disponible del presupuesto, bolsillos desplegables, avisos del mes y botón de nuevo movimiento                                                      |
+| Movimientos | Lista de gastos e ingresos agrupados por día                                                                                                        |
+| Presupuesto | Ingresos, presupuesto, ahorro disponible, bolsillos, gráfico de gasto por bolsillo, Historial, Balance anual, inversiones del mes y disponible real |
+| Inversiones | Portafolio, inversiones y pagos                                                                                                                     |
+| Perfil      | Datos del perfil, seguridad, datos y cuenta, preferencias y textos legales                                                                          |
+
+---
+
+## Reglas de cálculo
+
+### Pagos de inversión
+
+Se guardan aparte de los gastos (no necesitan un bolsillo). Los del mes activo se restan del ingreso disponible, y Presupuesto los lista en "Inversiones del mes". **No registrar el mismo pago también como gasto**: se descontaría dos veces.
+
+### Balance acumulado y Total disponible
+
+```
+Balance acumulado = Σ (ingreso + ingresos extra − gastos − pagos de inversión) de los meses anteriores
+Total disponible  = ingresos del mes (ya sin los pagos de inversión del mes) + balance acumulado
+```
+
+- El "ahorro programado" no se resta del acumulado: es una intención, no dinero que salió.
+- Un mes anterior que solo tiene pagos de inversión también se descuenta.
+- **"Total disponible" no resta los gastos del mes activo.** Registrar un gasto no cambia esa cifra durante ese mes; se refleja en el acumulado de los meses siguientes.
+
+### Bolsillos entre meses
+
+- Un mes nuevo hereda los bolsillos (nombres, íconos y presupuestos) del mes anterior más cercano que los tenga, también de diciembre a enero.
+- La herencia vive en `lib/monthRecord.ts` (`getOrCreateMonth` e `inheritPockets`). Usar esas funciones al crear un registro de mes.
+- Si un mes quedó sin bolsillos, Presupuesto ofrece **"Traer bolsillos del mes anterior"**. Nunca reemplaza bolsillos existentes.
+- Como consecuencia, si se borran todos los bolsillos de un mes, el mes siguiente los toma del último mes que los tenga.
+- Al borrar un bolsillo, sus gastos pasan a "sin categoría" y siguen contando como gasto.
+
+### Balance anual
+
+Un resumen por cada año con datos: ingresos, gastos, inversiones, balance, gasto promedio por mes (sobre los meses con datos), mes de mayor gasto y gasto por bolsillo (agrupado por nombre). Es solo lectura. En enero se abre por defecto el año anterior.
+
+---
+
+## Limitaciones conocidas
+
+- Al **editar** un ingreso extra y cambiarle la fecha a otro mes, se queda en el mes que se está viendo (al crear uno nuevo sí se respeta la fecha).
+- El **Historial** muestra hasta 6 meses y sus cifras no restan los pagos de inversión; el Balance anual y el acumulado sí.
+- Las deudas o el dinero comprometido no tienen un registro propio.
 
 ---
 
@@ -28,14 +82,15 @@ Tranquilo es una PWA (Progressive Web App) de finanzas personales diseñada para
 
 | Capa                 | Tecnología                        |
 | -------------------- | --------------------------------- |
-| Framework            | Next.js 15 (App Router)           |
+| Framework            | Next.js 16 (App Router)           |
 | UI                   | React 19 + TypeScript             |
-| Estilos              | Tailwind CSS                      |
+| Estilos              | Tailwind CSS 4                    |
 | Fuente               | Geist (Vercel)                    |
-| Íconos               | Lucide React                      |
+| Íconos               | Componente propio (SVG) y emojis  |
 | Almacenamiento local | localStorage (cache/fallback)     |
 | Backend              | Supabase (PostgreSQL + Auth)      |
 | Deploy               | Vercel + Cloudflare Pages         |
+| Pruebas              | Vitest                            |
 | PWA                  | Service Worker + Web App Manifest |
 
 ---
@@ -48,47 +103,46 @@ tranquilo/
 │   ├── page.tsx              # Raíz de la app: estado global, auth y lógica principal
 │   ├── layout.tsx            # Layout HTML, metadatos PWA y registro del SW
 │   ├── globals.css           # Estilos globales
-│   └── auth/callback/        # Callback OAuth para Supabase
+│   ├── api/delete-account/   # Borrado de cuenta (build de Vercel)
+│   ├── auth/callback/        # Callback OAuth de Supabase
+│   └── privacy/ terms/ reset-password/
 ├── screens/
-│   ├── WelcomeScreen         # Pantalla de bienvenida con OAuth y modo invitado
-│   ├── OnboardingScreen      # Primera configuración del usuario
-│   ├── LoginScreen           # Login con email/contraseña
-│   ├── DashboardScreen       # Pantalla de inicio con hero y resumen
-│   ├── TransactionsScreen    # Lista de movimientos
-│   ├── BudgetScreen          # Gestión de bolsillos y presupuesto
-│   ├── InsightsScreen        # Análisis y gráficos
-│   ├── ProfileScreen         # Perfil, histórico, exportar y ajustes
-│   └── RecoveryScreen        # Restauración de cuenta / reset de contraseña
+│   ├── WelcomeScreen         # Bienvenida: registro, inicio de sesión y modo sin cuenta
+│   ├── OnboardingScreen      # Primera configuración
+│   ├── LoginScreen           # Correo y contraseña
+│   ├── DashboardScreen       # Inicio
+│   ├── TransactionsScreen    # Movimientos
+│   ├── BudgetScreen          # Presupuesto, Historial y Balance anual
+│   ├── InvestmentsScreen     # Inversiones y pagos
+│   ├── ProfileScreen         # Perfil y ajustes
+│   ├── RecoveryScreen        # Recuperación de datos
+│   └── DataRestoreScreen     # Restauración desde archivo
 ├── components/
-│   ├── ui/                   # Componentes base (Card, Button, ProgressBar…)
-│   ├── AddExpenseSheet       # Modal para agregar/editar gastos (con voz)
-│   ├── AddExtraIncomeSheet   # Modal para ingresos extra
-│   ├── MonthNavigator        # Navegación entre meses
-│   ├── PocketCard            # Tarjeta de bolsillo con progreso
-│   ├── ConfirmDeletePocketModal
-│   ├── EmojiPicker           # Selector de íconos para bolsillos
-│   └── BottomNavigation      # Barra de navegación inferior
+│   ├── ui/                   # Componentes base (Card, Icon, ProgressBar…)
+│   ├── AddExpenseSheet       # Hoja para gastos e ingresos (con voz)
+│   ├── PocketCard            # Tarjeta de bolsillo
+│   ├── InsightDonut          # Gráfico de dona
+│   └── BottomNavigation      # Navegación inferior
 ├── lib/
-│   ├── supabase.ts           # Cliente Supabase: loadUserData / saveUserData
+│   ├── supabase.ts           # Cliente Supabase: carga y guardado
 │   ├── financialEngine.ts    # Lógica financiera centralizada (NO MODIFICAR)
-│   ├── dataMigration.ts      # Reparación y normalización de datos
 │   ├── carryOver.ts          # Balance acumulado entre meses
-│   ├── auth.ts               # Helpers de autenticación
-│   ├── storage.ts            # Capa centralizada de localStorage
-│   ├── schemas.ts            # Validación Zod de datos financieros
-│   ├── types.ts              # Tipos TypeScript compartidos
-│   ├── config.ts             # Design system, colores, configuración por país
-│   ├── constants.ts          # DEFAULT_POCKETS y constantes globales
-│   └── utils.ts              # Utilidades (formateo, parsing, fechas)
-├── functions/
-│   └── api/
-│       └── delete-account.ts # Cloudflare Pages Function — port 1:1 de app/api/delete-account
-└── public/
-    ├── manifest.json         # Configuración PWA
-    ├── sw.js                 # Service Worker
-    ├── _headers               # Headers/CSP para Cloudflare Pages (réplica de next.config.ts)
-    └── icons/                # Íconos PWA
+│   ├── monthRecord.ts        # Creación de meses y herencia de bolsillos
+│   ├── yearlyBalance.ts      # Balance anual
+│   ├── insightsEngine.ts     # Avisos e Historial
+│   ├── investmentEngine.ts   # Cálculos de inversiones
+│   ├── dataMigration.ts      # Reparación y normalización de datos
+│   ├── hooks/                # useInvestments, useSpeechRecognition
+│   ├── types.ts, types/      # Tipos compartidos
+│   ├── config.ts             # Diseño, colores y países
+│   ├── utils.ts              # Formato, lectura de montos y fechas
+│   └── __tests__/            # Pruebas unitarias
+├── functions/api/            # Cloudflare Pages Function de borrado de cuenta
+├── scripts/                  # Utilidades y pruebas e2e
+└── public/                   # Manifest, Service Worker, headers e íconos
 ```
+
+> **`public/` es público:** todo archivo que se ponga ahí se descarga desde la web sin iniciar sesión. No guardar exportaciones ni datos reales.
 
 ---
 
@@ -111,6 +165,27 @@ NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...
 ```
+
+---
+
+## Validación
+
+```bash
+npm run typecheck
+npm run test:unit
+npm run build
+npm run lint
+```
+
+El hook de pre-commit corre ESLint y Prettier sobre los archivos modificados, además de typecheck y pruebas. `npm run lint` sobre todo el repositorio todavía reporta errores antiguos.
+
+Las pruebas manuales se hacen en modo sin cuenta y con datos ficticios.
+
+### Flujo de cambios
+
+1. Una rama por cambio, con una sola responsabilidad.
+2. Fusionar a `main` con `git merge --no-ff`.
+3. Para deshacer un cambio publicado: `git revert -m 1 <commit del merge>`. Revierte código, no datos.
 
 ---
 
@@ -168,13 +243,46 @@ Tranquilo es una PWA con Service Worker (`public/sw.js`), que decide qué mostra
 
 ## Datos y privacidad
 
-Los datos financieros se guardan en **Supabase** (PostgreSQL) cuando el usuario está autenticado, y en `localStorage` como cache y fallback para modo invitado. La sincronización es automática en cada cambio relevante.
+Los datos se guardan en **Supabase** (PostgreSQL) y en `localStorage` como caché y respaldo.
 
-Para usuarios invitados, los datos se guardan únicamente en el dispositivo. Al crear una cuenta, los datos del modo invitado migran automáticamente a Supabase.
+- **Con cuenta:** se sincronizan entre dispositivos.
+- **Sin cuenta:** la app genera un identificador de invitado y **también envía los datos a Supabase** con ese identificador. Sin él no se recuperan desde otro dispositivo. Al crear una cuenta, se migran a ella.
+- `localStorage` es independiente por dirección: cada dominio y cada app instalada pueden tener su propia copia.
+- Si el guardado falla, la app muestra "Error de sincronización". "✓ Sync" indica la hora del último guardado sin error.
+
+Tablas que usa la app: `users`, `monthly_records`, `pockets`, `expenses`, `extra_incomes`, `investments`, `investment_payments`, `concept_map` y `learned_category_map`.
 
 ---
 
 ## Cambios Recientes
+
+### Septiembre a noviembre 2026
+
+**Inversiones y presupuesto**
+
+- Los pagos de inversión se ven y se descuentan en Presupuesto sin crear un bolsillo
+- Corregido el ingreso mostrado cuando la inversión superaba el ingreso base
+- El balance acumulado descuenta los pagos de inversión de los meses anteriores
+- Edición de inversiones y de sus pagos
+
+**Bolsillos y meses**
+
+- Las rutas que crean un mes heredan los bolsillos. Antes, agregar un bolsillo en un mes nuevo dejaba el mes solo con ese
+- Un mes cargado sin bolsillos ya no deja sus gastos como "sin categoría"
+- Botón para traer los bolsillos a un mes que quedó vacío
+- Un ingreso extra se guarda en el mes de su fecha
+
+**Pantallas**
+
+- Balance anual en Presupuesto
+- El Historial pasó de Perfil a Presupuesto
+- Los bolsillos se despliegan en Inicio; se quitaron las listas duplicadas de Movimientos y Presupuesto
+- Botón "+" en Inicio (no estaba conectado)
+- Más contraste en los grises de Inversiones
+
+**Nota sobre las hojas inferiores (17 de septiembre).** Se cambiaron las clases `translate-y-*` por `transform` en línea. La causa anotada en el commit `b90c29a` (que Tailwind no generaba ese CSS) **es incorrecta**: Tailwind 4 aplica esas clases con la propiedad `translate`, no con `transform`, y el CSS sí se genera. El bloqueo medido fue muy probablemente un efecto del navegador de pruebas oculto, que no completa las transiciones; no está demostrado que ocurriera en un dispositivo real. El cambio se mantiene. Al verificar posiciones, revisar con la ventana visible.
+
+---
 
 ### Fix: Ciclo de vida de bolsillos — eliminación persistente (Julio 2026)
 
