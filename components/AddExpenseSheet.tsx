@@ -12,6 +12,7 @@ import { getPocketIcon, DS } from '../lib/config'
 import type { CountryConfig } from '../lib/config'
 import type { Expense, ExtraIncome, ExpensePayload, Pocket } from '../lib/types'
 import { parseTransaction } from '../lib/utils'
+import { extractDateFromText } from '../lib/dateFromText'
 import { formatMoney } from '../lib/config'
 import { useSpeechRecognition } from '../lib/hooks/useSpeechRecognition'
 import { VoiceConfirmationSheet } from './VoiceConfirmationSheet'
@@ -55,6 +56,8 @@ export function AddExpenseSheet({
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const [date, setDate] = useState(() => localToday())
+  // true cuando el usuario toca el calendario: su elección gana sobre la fecha escrita
+  const [datePicked, setDatePicked] = useState(false)
   const [voiceConfirmationOpen, setVoiceConfirmationOpen] = useState(false)
   const [pendingVoiceData, setPendingVoiceData] = useState<{
     text: string
@@ -73,7 +76,12 @@ export function AddExpenseSheet({
     language: 'es-CO',
     onResult: (voiceText) => {
       // Parse the voice text
-      const voiceParsed = parseTransaction(voiceText, conceptMap, pockets, learnedCategoryMap)
+      const voiceParsed = parseTransaction(
+        extractDateFromText(voiceText).rest,
+        conceptMap,
+        pockets,
+        learnedCategoryMap
+      )
 
       // Store for confirmation
       setPendingVoiceData({ text: voiceText, parsed: voiceParsed })
@@ -108,15 +116,25 @@ export function AddExpenseSheet({
       setDate(localToday())
       setTypeOverride(defaultType ?? null)
     }
+    setDatePicked(false)
     setError('')
   }, [isOpen, editingExpense, editingIncome])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // ── Parse current text ───────────────────────────────────────────────────
+  // Fecha escrita en el texto ("1 de diciembre", "ayer"). Solo al crear: al editar,
+  // el texto es el concepto guardado y no debe mover la fecha.
+  const isEditing = Boolean(editingExpense || editingIncome)
+  const typed = useMemo(
+    () => (isEditing ? { date: null, rest: text } : extractDateFromText(text)),
+    [text, isEditing]
+  )
+  const effectiveDate = !datePicked && typed.date ? typed.date : date
+
   const parsed = useMemo(
-    () => parseTransaction(text, conceptMap, pockets, learnedCategoryMap),
+    () => parseTransaction(typed.rest, conceptMap, pockets, learnedCategoryMap),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, learnedCategoryMap]
+    [typed.rest, learnedCategoryMap]
   )
 
   // Auto-fill pocket from parsed category — only when creating (not editing)
@@ -172,6 +190,7 @@ export function AddExpenseSheet({
     }
 
     const voiceType = voiceParsed.type
+    const voiceDate = extractDateFromText(voiceText).date ?? effectiveDate
     const resolvedPocketId = voiceParsed.category || (pockets[0]?.id ?? '')
 
     // Learn from voice if category was detected
@@ -182,10 +201,10 @@ export function AddExpenseSheet({
     // Save the transaction
     if (voiceType === 'income') {
       const note = voiceParsed.description === 'Gasto' ? '' : voiceParsed.description
-      const isoDate = new Date(date + 'T12:00:00').toISOString()
+      const isoDate = new Date(voiceDate + 'T12:00:00').toISOString()
       onSaveIncome?.(voiceParsed.amount, note, isoDate)
     } else {
-      const isoDate = new Date(date + 'T12:00:00').toISOString()
+      const isoDate = new Date(voiceDate + 'T12:00:00').toISOString()
       onSave({
         concept: voiceParsed.description,
         amount: voiceParsed.amount,
@@ -232,7 +251,7 @@ export function AddExpenseSheet({
 
     if (txType === 'income') {
       const note = parsed.description === 'Gasto' ? '' : parsed.description
-      const isoDate = new Date(date + 'T12:00:00').toISOString()
+      const isoDate = new Date(effectiveDate + 'T12:00:00').toISOString()
 
       if (editingExpense) {
         onSwitchToIncome?.(editingExpense.id, parsed.amount, note, isoDate)
@@ -273,7 +292,7 @@ export function AddExpenseSheet({
       concept: parsed.description,
       amount: parsed.amount,
       pocketId: resolvedPocketId,
-      date: new Date(date + 'T12:00:00').toISOString(),
+      date: new Date(effectiveDate + 'T12:00:00').toISOString(),
       id: editingExpense?.id,
     })
 
@@ -375,15 +394,21 @@ export function AddExpenseSheet({
             <Icon name="calendar" size={14} className="text-slate-500 shrink-0" />
             <input
               type="date"
-              value={date}
+              value={effectiveDate}
               max={localToday()}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) => {
+                setDate(e.target.value)
+                setDatePicked(true)
+              }}
               className="flex-1 border-2 border-slate-100 focus:border-teal-400 rounded-2xl px-4 py-2.5 text-sm outline-none bg-slate-50 focus:bg-white transition-colors text-slate-700"
             />
-            {date !== localToday() && (
+            {effectiveDate !== localToday() && (
               <button
                 type="button"
-                onClick={() => setDate(localToday())}
+                onClick={() => {
+                  setDate(localToday())
+                  setDatePicked(true)
+                }}
                 className="text-xs text-teal-600 font-semibold px-2 py-1 rounded-xl hover:bg-teal-50 transition-colors"
               >
                 Hoy
