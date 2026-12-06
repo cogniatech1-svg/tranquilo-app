@@ -33,9 +33,10 @@ Antes de enviar una spec se coteja la lista de archivos permitidos con el códig
 
 ## Estado
 
-| Tarea                   | Título                                    | Depende de | Estado    |
-| ----------------------- | ----------------------------------------- | ---------- | --------- |
-| [TASK-001](TASK-001.md) | Motor de gastos recurrentes (lógica pura) | —          | Fusionada |
+| Tarea                   | Título                                      | Depende de | Estado    |
+| ----------------------- | ------------------------------------------- | ---------- | --------- |
+| [TASK-001](TASK-001.md) | Motor de gastos recurrentes (lógica pura)   | —          | Fusionada |
+| [TASK-002](TASK-002.md) | Pruebas de caracterización de dataMigration | —          | En curso  |
 
 ## Trabajo de Claude (no se delega a Codex)
 
