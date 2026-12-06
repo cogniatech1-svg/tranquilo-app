@@ -241,6 +241,31 @@ Tranquilo es una PWA con Service Worker (`public/sw.js`), que decide qué mostra
 
 ---
 
+## Dónde está cada cosa
+
+Este README es público: aquí solo van nombres y rutas, nunca claves ni correos.
+
+| Qué                         | Dónde está                                                                                                         | Para qué se usa                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Código                      | GitHub, repositorio `cogniatech1-svg/tranquilo-app`, rama `main`                                                   | Fuente de todo. Un push a `main` despliega a Vercel y a Cloudflare                       |
+| App en producción (celular) | Vercel, proyecto `tranquilo-app`, `https://tranquilo-app.vercel.app`                                               | La que usa el celular                                                                    |
+| App en producción (espejo)  | Cloudflare Pages, proyecto `tranquilo-cloudflare`, `https://tranquilo-cloudflare.pages.dev`                        | Segundo despliegue, con la misma `main`                                                  |
+| Base de datos y cuentas     | Supabase, organización `cognia` (plan gratuito), proyecto **Tranquilo**, ID `ktzuofbztpejwfagbmkm`, región East US | Gastos, bolsillos, ingresos, usuarios y reglas recurrentes                               |
+| Editor de SQL               | Supabase → proyecto Tranquilo → **SQL Editor**                                                                     | Aquí se pegan las migraciones de `supabase/migrations/`                                  |
+| Migraciones SQL             | `supabase/migrations/` y `scripts/rls_*.sql`                                                                       | Cambios de la base. **No se aplican solos**: se pegan a mano en el SQL Editor            |
+| Claves y variables          | `.env.local` en tu PC (no está en Git); en Vercel y en Cloudflare Pages, sección de variables de entorno           | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
+| Tareas delegadas a Codex    | `docs/tasks/` (índice en `docs/tasks/README.md`)                                                                   | Una especificación por tarea y su estado                                                 |
+| Reglas para agentes         | `AGENTS.md` y `CLAUDE.md`                                                                                          | Qué se puede y qué no se puede tocar                                                     |
+
+Notas:
+
+- **Cuenta de Supabase:** el proyecto está en la cuenta principal de CognIA, la misma de Rumbo. La app de gimnasio (`gym-app`) usa **otra** cuenta de Supabase, así que no aparece ahí. Si al entrar solo ves "Gym-app", estás en la cuenta equivocada. Inicia sesión con la otra.
+- **Tablas que usa la app:** `users`, `monthly_records`, `pockets`, `expenses`, `extra_incomes`, `investments`, `investment_payments`, `concept_map`, `learned_category_map` y `recurring_rules`. Todas tienen seguridad por fila (RLS): cada persona solo ve lo suyo.
+- **Cloudflare:** en "Workers & Pages" existe además un **Worker** llamado `tranquilo-app` cuyos builds siempre fallan. No es el sitio: el que funciona es el proyecto **Pages** `tranquilo-cloudflare`. No los confundas.
+- **Cómo aplicar una migración:** abre el archivo `.sql`, copia todo, pégalo en el SQL Editor de Supabase y presiona **Run**. Debe responder "Success". Si dice que algo ya existe, ya estaba aplicada.
+
+---
+
 ## Datos y privacidad
 
 Los datos se guardan en **Supabase** (PostgreSQL) y en `localStorage` como caché y respaldo.
