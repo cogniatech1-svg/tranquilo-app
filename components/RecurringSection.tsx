@@ -81,6 +81,7 @@ export function RecurringSection({
       startMonth,
       endMonth,
       active: fields.has('active'),
+      autoRegister: fields.has('autoRegister'),
     })
     setDraft(null)
   }
@@ -279,6 +280,19 @@ export function RecurringSection({
             <label className="col-span-2">
               <input type="checkbox" name="active" defaultChecked={rule?.active ?? true} /> Activa
             </label>
+            <label className="col-span-2">
+              <input
+                type="checkbox"
+                role="switch"
+                name="autoRegister"
+                defaultChecked={rule?.autoRegister ?? false}
+                aria-describedby="recurring-auto-help"
+              />{' '}
+              Registrar automáticamente
+            </label>
+            <p id="recurring-auto-help" className="col-span-2 text-xs text-slate-500">
+              Úsalo solo si el monto es siempre igual
+            </p>
             {error && (
               <p className="col-span-2" role="alert">
                 {error}

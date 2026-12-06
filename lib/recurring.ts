@@ -12,6 +12,7 @@ export interface RecurringRule {
   startMonth: string
   endMonth?: string
   active: boolean
+  autoRegister?: boolean
 }
 
 export interface ExpectedExpense {
@@ -93,4 +94,20 @@ export function pendingForMonth(
     counts.set(key, count - 1)
     return false
   })
+}
+
+export function dueAutoRules(
+  rules: RecurringRule[],
+  month: string,
+  today: string,
+  registered: Expense[],
+  processed: ReadonlySet<string>
+): ExpectedExpense[] {
+  if (month !== today.slice(0, 7)) return []
+
+  const automatic = new Set(rules.filter((rule) => rule.autoRegister === true).map(({ id }) => id))
+  return pendingForMonth(rules, month, registered).filter(
+    ({ ruleId, date }) =>
+      automatic.has(ruleId) && date <= today && !processed.has(ruleId + ':' + month)
+  )
 }

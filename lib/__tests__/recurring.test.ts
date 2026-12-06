@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { expectedForMonth, pendingForMonth, type RecurringRule } from '../recurring'
+import { dueAutoRules, expectedForMonth, pendingForMonth, type RecurringRule } from '../recurring'
 import type { Expense } from '../types'
 
 function rule(overrides: Partial<RecurringRule> = {}): RecurringRule {
@@ -166,5 +166,39 @@ describe('pendingForMonth', () => {
     expect(pendingForMonth(rules, '2024-04', registered).map((item) => item.ruleId)).toEqual([
       'segundo',
     ])
+  })
+})
+
+describe('dueAutoRules', () => {
+  const automatic = rule({ autoRegister: true })
+  const today = '2024-04-08'
+
+  it.each(['2024-04-05', '2024-04-08'])('devuelve la fecha esperada %s cuando ya llegó', (date) => {
+    const candidate = { ...automatic, dayOfMonth: Number(date.slice(8)) }
+    expect(dueAutoRules([candidate], '2024-04', today, [], new Set())).toEqual([
+      expect.objectContaining({ ruleId: automatic.id, date }),
+    ])
+  })
+
+  it.each([
+    ['fecha futura', { dayOfMonth: 9 }],
+    ['regla no automática', { autoRegister: undefined }],
+    ['regla desactivada', { active: false }],
+    ['regla anual fuera de su mes', { frequency: 'yearly', monthOfYear: 5 }],
+  ] as const)('omite %s', (_, overrides) => {
+    expect(dueAutoRules([{ ...automatic, ...overrides }], '2024-04', today, [], new Set())).toEqual(
+      []
+    )
+  })
+
+  it.each(['2024-03', '2024-05'])('omite el mes %s si no es el actual', (month) => {
+    expect(dueAutoRules([automatic], month, today, [], new Set())).toEqual([])
+  })
+
+  it('omite tanto un gasto existente como una regla ya procesada cuyo gasto fue borrado', () => {
+    expect(dueAutoRules([automatic], '2024-04', today, [expense()], new Set())).toEqual([])
+    expect(dueAutoRules([automatic], '2024-04', today, [], new Set(['arriendo:2024-04']))).toEqual(
+      []
+    )
   })
 })

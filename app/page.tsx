@@ -14,7 +14,7 @@ import { calculateCarryOver } from '../lib/carryOver'
 import { getOrCreateMonth, inheritPockets } from '../lib/monthRecord'
 import { InvestmentsScreen } from '../screens/InvestmentsScreen'
 import { useInvestments } from '../lib/hooks/useInvestments'
-import { useRecurring } from '../lib/hooks/useRecurring'
+import { useRecurring, useRecurringAuto } from '../lib/hooks/useRecurring'
 import { ProfileScreen } from '../screens/ProfileScreen'
 import { OnboardingScreen } from '../screens/OnboardingScreen'
 import { WelcomeScreen } from '../screens/WelcomeScreen'
@@ -175,7 +175,13 @@ export default function Home() {
     updatePayment,
     removePayment,
   } = useInvestments(userId || guestUserId)
-  const recurring = useRecurring(userId || guestUserId)
+  const recurringOwner = userId || guestUserId
+  const recurring = useRecurring(recurringOwner)
+  const recurringMonth = getCurrentMonth()
+  const [checkedRecurringMonth, setCheckedRecurringMonth] = useState<string>()
+  const [recurringDataOwner, setRecurringDataOwner] = useState<string | null>(null)
+  const recurringLoadKey =
+    recurringOwner === recurringDataOwner ? recurringOwner + ':' + recurringMonth : ''
 
   const investmentPaymentsThisMonth = investmentPayments
     .filter((p) => p.date.startsWith(activeMonth))
@@ -210,6 +216,8 @@ export default function Home() {
     // Datos financieros y de perfil (estado React)
     setProfileData(undefined)
     setMonthlyHistory({})
+    setCheckedRecurringMonth(undefined)
+    setRecurringDataOwner(null)
     setConceptMap({})
     setLearnedCategoryMap({})
     setCountryCode('CO')
@@ -779,6 +787,7 @@ export default function Home() {
           setMonthlyHistory(history)
           // Mark data as loaded (we have actual data from Supabase/localStorage)
           dataLoadedRef.current = true
+          setRecurringDataOwner(loadUserId)
 
           // Always display the current month by default
           const availableMonths = Object.keys(history)
@@ -1147,13 +1156,23 @@ export default function Home() {
     // Without this, the safety-net triggers when hydrated=true but monthlyHistory is still empty
     // (auth resolves → hydrated=true briefly → safety-net queries Supabase → sets global pockets
     // for current month → overwrites per-month pockets with stale global ones → flicker).
-    if (!dataLoadedRef.current) return
-    const saveUserId = userId || guestUserId
-    if (!saveUserId) return
+    const saveUserId = recurringOwner
+    if (!saveUserId || !dataLoadedRef.current || !recurringLoadKey || isAuthenticating) return
+    let active = true
+    const finishCheck = () => {
+      if (active) setCheckedRecurringMonth(recurringLoadKey)
+    }
+    const cancelCheck = () => {
+      active = false
+    }
 
+    const currentMonth = recurringMonth
     const currentRecord = monthlyHistory[currentMonth]
     const hasExpenses = (currentRecord?.expenses?.length ?? 0) > 0
-    if (hasExpenses) return // Data is already present — nothing to do
+    if (hasExpenses) {
+      void Promise.resolve().then(finishCheck)
+      return cancelCheck
+    }
 
     console.log(
       `[SAFETY-NET] ${currentMonth} has no expenses after hydration. Checking Supabase...`
@@ -1168,7 +1187,11 @@ export default function Home() {
         .single(),
       supabase.from('expenses').select('*').eq('user_id', saveUserId).eq('month', currentMonth),
     ])
-      .then(([{ data: mr, error: mrErr }, { data: exps }]) => {
+      .then(([{ data: mr, error: mrErr }, { data: exps, error: expensesError }]) => {
+        if (!active) return
+        if (!expensesError && (mr ? !mrErr : !exps?.length && mrErr?.code === 'PGRST116')) {
+          finishCheck()
+        }
         if (mrErr || !mr) return // No monthly record for this month
         const expenses = (exps || []).map((e) => ({
           id: e.id,
@@ -1197,8 +1220,9 @@ export default function Home() {
       .catch((err) => {
         console.warn('[SAFETY-NET] Error fetching current month from Supabase:', err)
       })
+    return cancelCheck
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, currentMonth, userId, guestUserId])
+  }, [hydrated, recurringMonth, recurringOwner, recurringLoadKey, isAuthenticating])
 
   // ── Guardar en Supabase inmediatamente (para acciones críticas) ──────────
   const saveNow = useCallback(
@@ -1412,6 +1436,7 @@ export default function Home() {
   const handleSaveExpense = useCallback(
     (payload: ExpensePayload) => {
       const { id, ...rest } = payload
+      const expenseId = id ?? createEntityId()
 
       // Derivar el mes destino desde la fecha del gasto (no desde activeMonth).
       // Esto garantiza que un gasto con fecha en junio se guarde en junio,
@@ -1456,7 +1481,7 @@ export default function Home() {
             ...prev,
             [targetMonth]: {
               ...monthData,
-              expenses: [...monthData.expenses, { id: createEntityId(), ...rest }],
+              expenses: [...monthData.expenses, { id: expenseId, ...rest }],
             },
           }
         }
@@ -1480,6 +1505,21 @@ export default function Home() {
     },
     [activeMonth, saveNow]
   )
+
+  const automaticRecurring = useRecurringAuto({
+    userId: recurring.ownerId,
+    month: recurringMonth,
+    rules: recurring.rules,
+    expenses: monthlyHistory[recurringMonth]?.expenses,
+    ready:
+      hydrated &&
+      !authLoading &&
+      !isAuthenticating &&
+      screen === 'main' &&
+      recurring.autoReady &&
+      checkedRecurringMonth === recurringLoadKey,
+    saveExpense: handleSaveExpense,
+  })
 
   const handleDeleteExpense = useCallback(
     (id: string) => {
@@ -2168,6 +2208,7 @@ export default function Home() {
       setMonthlyHistory(history)
       // Mark data as loaded so auto-save will work and avoid race conditions
       dataLoadedRef.current = true
+      setRecurringDataOwner(currentUserId)
 
       // Build and save complete user data to Supabase
       const initialData: StoredData = {
@@ -2500,12 +2541,15 @@ export default function Home() {
   // ── Main app ──────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen" style={{ background: DS.bg }}>
-      {/* Sync Error Banner */}
-      {syncError && (
-        <div className="fixed top-0 left-0 right-0 z-50 bg-red-500 text-white px-4 py-2 text-sm flex items-center justify-between">
-          <span>❌ {syncError}</span>
+      {(syncError || automaticRecurring.notice) && (
+        <div
+          role={syncError ? 'alert' : 'status'}
+          className={`fixed top-0 left-0 right-0 z-50 ${syncError ? 'bg-red-500' : 'bg-teal-800'} text-white px-4 py-2 text-sm flex items-center justify-between`}
+        >
+          <span>{syncError ? `❌ ${syncError}` : automaticRecurring.notice}</span>
           <button
-            onClick={() => setSyncError(null)}
+            onClick={syncError ? () => setSyncError(null) : automaticRecurring.dismiss}
+            aria-label="Cerrar aviso"
             className="text-white/80 hover:text-white font-bold"
           >
             ✕

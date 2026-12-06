@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test'
 import type { StoredData } from '../lib/types'
 
+const pocket = { id: 'hogar', name: 'Hogar', budget: 50000 }
+const emptyMonth = { income: 100000, savings: 0, expenses: [], extraIncomes: [], pockets: [pocket] }
+
 for (const authenticated of [false, true]) {
   test(`guarda y registra recurrentes ${authenticated ? 'sin tabla en Supabase' : 'como invitado'}`, async ({
     page,
@@ -8,16 +11,9 @@ for (const authenticated of [false, true]) {
   }) => {
     const userId = '00000000-0000-4000-8000-000000000003'
     const dataKey = `tranquilo_v1_${userId}`
-    const month = {
-      income: 100000,
-      savings: 0,
-      expenses: [],
-      extraIncomes: [],
-      pockets: [{ id: 'hogar', name: 'Hogar', budget: 50000 }],
-    }
     const data: StoredData = {
       countryCode: 'CO',
-      monthlyHistory: { '2026-05': month, '2026-06': month },
+      monthlyHistory: { '2026-05': emptyMonth, '2026-06': emptyMonth },
     }
     const entries: Record<string, string> = {
       [dataKey]: JSON.stringify(data),
@@ -155,3 +151,99 @@ for (const authenticated of [false, true]) {
     } else expect(recurringRequests).toBe(0)
   })
 }
+
+test('espera la carga y registra una sola vez los recurrentes automáticos vencidos', async ({
+  page,
+  baseURL,
+}) => {
+  const userId = '00000000-0000-4000-8000-000000000004'
+  const month = '2026-06'
+  const dataKey = 'tranquilo_v1_' + userId
+  const processedKey = 'tranquilo_recurring_auto_v1_' + userId
+  const date = month + '-05'
+  const row = { id: 'agua', concept: 'Agua', amount: 2500, pocket_id: pocket.id, date }
+  const rules = ['Arriendo', 'Agua', 'Internet'].map((concept, i) => ({
+    id: String(i),
+    concept,
+    amount: 2500,
+    pocketId: pocket.id,
+    dayOfMonth: 5,
+    frequency: 'monthly',
+    startMonth: month,
+    active: true,
+    autoRegister: concept !== 'Internet',
+  }))
+  await page.addInitScript(
+    (entries) => {
+      for (const [key, value] of Object.entries(entries)) {
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+      }
+    },
+    {
+      guest_id: userId,
+      ['hasOnboarded_' + userId]: 'true',
+      [dataKey]: JSON.stringify({ countryCode: 'CO', monthlyHistory: { [month]: emptyMonth } }),
+      ['tranquilo_recurring_v1_' + userId]: JSON.stringify({ rules, changes: {} }),
+    }
+  )
+  const loading = Promise.withResolvers<void>()
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin === baseURL) return route.continue()
+    if (url.origin !== 'https://tranquilo.invalid') return route.abort()
+    const headers = { 'access-control-allow-origin': baseURL ?? '*' }
+    if (url.pathname === '/rest/v1/monthly_records' && route.request().method() === 'GET')
+      return route.fulfill({ headers, json: { income: 100000, savings: 0 } })
+    if (url.pathname === '/rest/v1/expenses' && route.request().method() === 'GET') {
+      await loading.promise
+      return route.fulfill({ headers, json: [row] })
+    }
+    if (route.request().method() !== 'GET') return route.fulfill({ status: 204, headers })
+    return route.fulfill({ status: 406, headers, json: { code: 'PGRST116', message: 'Sin filas' } })
+  })
+
+  await page.clock.setFixedTime(new Date('2026-06-15T17:00:00Z'))
+  await Promise.all([page.waitForRequest('**/rest/v1/expenses?*'), page.goto('/')])
+  const budget = page.getByRole('button', { name: 'Presupuesto', exact: true })
+  const pending = page.getByRole('region', { name: 'Pendientes del mes' })
+  const stored = () =>
+    page.evaluate(
+      ([key, month]) =>
+        (JSON.parse(localStorage.getItem(key) ?? '{}') as StoredData).monthlyHistory?.[month]
+          ?.expenses,
+      [dataKey, month]
+    )
+  try {
+    await budget.click()
+    await expect(pending.getByText(/Arriendo/)).toBeVisible()
+    expect(await stored()).toEqual([])
+    expect(await page.evaluate((key) => localStorage.getItem(key), processedKey)).toBeNull()
+  } finally {
+    loading.resolve()
+  }
+  const notice = page.getByText('Se registró 1 gasto recurrente: Arriendo')
+  await expect(notice).toBeVisible()
+  await page.getByRole('button', { name: 'Cerrar aviso' }).click()
+  await expect(notice).toHaveCount(0)
+  const expected = [
+    expect.objectContaining({ concept: 'Agua', id: row.id }),
+    expect.objectContaining({ concept: 'Arriendo', date: '2026-06-05T12:00:00.000Z' }),
+  ]
+  await expect.poll(stored).toEqual(expected)
+  await page.reload()
+  await budget.click()
+  await expect(pending.getByText(/Internet/)).toBeVisible()
+  expect(await stored()).toEqual(expected)
+  await page.getByRole('button', { name: 'Movimientos' }).click()
+  await page.getByRole('button', { name: 'Eliminar Arriendo' }).click()
+  await expect.poll(stored).toEqual(expected.slice(0, 1))
+  await page.reload()
+  await budget.click()
+  await expect(pending.getByText(/Internet/)).toBeVisible()
+  expect(await stored()).toEqual(expected.slice(0, 1))
+
+  await page.getByRole('button', { name: 'Editar Internet' }).click()
+  await page.getByRole('switch', { name: 'Registrar automáticamente' }).check()
+  await page.getByRole('button', { name: 'Guardar regla' }).click()
+  await expect(page.getByText('Se registró 1 gasto recurrente: Internet')).toBeVisible()
+})
