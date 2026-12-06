@@ -39,6 +39,10 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
     hasProfile: !!data.profile,
   })
 
+  // Fallos que no cortan el guardado (se siguen guardando los demás datos) pero que el usuario
+  // debe conocer: antes solo se anotaban en consola y la app mostraba "Sync" igual.
+  const failures: string[] = []
+
   try {
     // 1. Update or create user record with metadata
     //
@@ -122,16 +126,21 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
 
       if (pocketError) {
         console.error('[Supabase] Error saving pockets:', pocketError)
+        failures.push('bolsillos')
         // Non-blocking: continue even if pockets fail (they're in localStorage anyway)
       } else {
         console.log('[Supabase] ✅ Pockets guardados exitosamente')
         // Remove pockets that no longer exist in the user's list
         const currentPocketIds = data.pockets.map((p) => p.id)
-        await supabase
+        const { error: pocketDeleteError } = await supabase
           .from('pockets')
           .delete()
           .eq('user_id', userId)
           .not('pocket_id', 'in', `(${currentPocketIds.join(',')})`)
+        if (pocketDeleteError) {
+          console.error('[Supabase] Error eliminando bolsillos obsoletos:', pocketDeleteError)
+          failures.push('bolsillos eliminados')
+        }
       }
     }
 
@@ -189,9 +198,8 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
           )
 
           if (expenseError) {
-            console.warn(
-              '[Supabase] ⚠️ Expenses not saved to Supabase, but data is safe in localStorage'
-            )
+            console.error(`[Supabase] Gastos de ${monthKey} no guardados:`, expenseError)
+            failures.push('gastos')
           }
         }
 
@@ -202,12 +210,19 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
         // data that the user never saw — the lesser evil is leaving orphans.
         const currentExpenseIds = monthRecord.expenses?.map((e) => e.id) ?? []
         if (currentExpenseIds.length > 0) {
-          await supabase
+          const { error: expenseDeleteError } = await supabase
             .from('expenses')
             .delete()
             .eq('user_id', userId)
             .eq('month', monthKey)
             .not('id', 'in', `(${currentExpenseIds.join(',')})`)
+          if (expenseDeleteError) {
+            console.error(
+              `[Supabase] Gastos borrados de ${monthKey} siguen en la nube:`,
+              expenseDeleteError
+            )
+            failures.push('gastos eliminados')
+          }
         }
         // When currentExpenseIds is empty: skip deletion to avoid wiping data
         // that wasn't yet loaded into local state.
@@ -227,9 +242,8 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
           )
 
           if (incomeError) {
-            console.warn(
-              '[Supabase] ⚠️ Extra incomes not saved to Supabase, but data is safe in localStorage'
-            )
+            console.error(`[Supabase] Ingresos de ${monthKey} no guardados:`, incomeError)
+            failures.push('ingresos')
           }
         }
 
@@ -237,12 +251,19 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
         // Same guard as for expenses: skip deletion when local list is empty.
         const currentIncomeIds = monthRecord.extraIncomes?.map((i) => i.id) ?? []
         if (currentIncomeIds.length > 0) {
-          await supabase
+          const { error: incomeDeleteError } = await supabase
             .from('extra_incomes')
             .delete()
             .eq('user_id', userId)
             .eq('month', monthKey)
             .not('id', 'in', `(${currentIncomeIds.join(',')})`)
+          if (incomeDeleteError) {
+            console.error(
+              `[Supabase] Ingresos borrados de ${monthKey} siguen en la nube:`,
+              incomeDeleteError
+            )
+            failures.push('ingresos eliminados')
+          }
         }
         // When currentIncomeIds is empty: skip deletion to avoid wiping data
         // that wasn't yet loaded into local state.
@@ -284,6 +305,11 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
         )
         // Don't throw - learned category map is optional
       }
+    }
+    if (failures.length > 0) {
+      throw new Error(
+        `No se guardaron en la nube: ${Array.from(new Set(failures)).join(', ')}. Siguen guardados en este dispositivo.`
+      )
     }
     console.log('[Supabase] 🟢 ✅ saveUserData completado exitosamente')
   } catch (error) {
