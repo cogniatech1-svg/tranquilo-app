@@ -138,11 +138,7 @@ function tab(page: Page, name: string) {
 }
 
 async function addExpense(page: Page, concept: string, date?: string) {
-  // REVISAR: el botón + carece de nombre accesible.
-  const plus = page
-    .getByRole('button')
-    .filter({ has: page.locator('svg path[d="M12 4.5v15m7.5-7.5h-15"]') })
-  await plus.click()
+  await page.getByRole('button', { name: 'Nuevo movimiento', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Nuevo gasto' })).toBeInViewport()
   await page.getByPlaceholder(/^ej\./).fill(`${concept} 2500`)
   if (date) {
@@ -170,11 +166,21 @@ test.beforeEach(async ({ page }) => {
   await expect(tab(page, 'Inicio')).toBeVisible()
 })
 
+test('encuentra el menú y su control de privacidad por nombre', async ({ page }) => {
+  const menu = page.getByRole('button', { name: 'Menú', exact: true })
+  await menu.click()
+  await page.getByRole('button', { name: 'Ocultar montos', exact: true }).click()
+  await menu.click()
+  await expect(page.getByRole('button', { name: 'Mostrar montos', exact: true })).toBeVisible()
+})
+
 test('registra un gasto con + y lo muestra en Movimientos', async ({ page }) => {
   await addExpense(page, 'Cuaderno')
   await tab(page, 'Movimientos').click()
   await expect(page.getByRole('heading', { name: 'Movimientos' })).toBeVisible()
   await expect(page.getByText('cuaderno', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Editar cuaderno', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Eliminar cuaderno', exact: true })).toBeVisible()
   await expect(page.getByText(/^1 gastos · .*2[.,]500$/)).toBeVisible()
 })
 
@@ -240,10 +246,23 @@ test('un pago de inversión reduce el Total disponible en Presupuesto', async ({
   await expect(available).toHaveText(/300[.,]000$/)
   await tab(page, 'Inversiones').click()
   await expect(page.getByText('Fondo de prueba', { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Editar Fondo de prueba', exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Eliminar Fondo de prueba', exact: true })
+  ).toBeVisible()
   await page.getByRole('button', { name: '+ Agregar pago', exact: true }).click()
   await page.getByPlaceholder('Monto', { exact: true }).fill('35000')
+  await page.getByPlaceholder('Notas (opcional)', { exact: true }).fill('Aporte inicial')
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
   await expect(page.getByText('Pagos (1)', { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Editar pago del 2026-06-15: Aporte inicial', exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Eliminar pago del 2026-06-15: Aporte inicial', exact: true })
+  ).toBeVisible()
   await tab(page, 'Presupuesto').click()
   await expect(available).toHaveText(/265[.,]000$/)
 })

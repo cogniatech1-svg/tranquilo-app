@@ -174,6 +174,7 @@ export function DashboardScreen({
             {/* + Nuevo gasto / ☰ Menu button */}
             <div className="relative flex items-center gap-2">
               <button
+                aria-label="Nuevo movimiento"
                 onClick={onAdd}
                 className="w-11 h-11 bg-white/20 hover:bg-white/30 active:scale-95 rounded-2xl flex items-center justify-center text-white transition-all border border-white/20"
                 style={{ backdropFilter: 'blur(4px)' }}
@@ -181,6 +182,7 @@ export function DashboardScreen({
                 <Icon name="plus" size={20} />
               </button>
               <button
+                aria-label="Menú"
                 onClick={() => setMenuOpen((o) => !o)}
                 className="w-11 h-11 bg-white/20 hover:bg-white/30 active:scale-95 rounded-2xl flex items-center justify-center text-white transition-all border border-white/20"
                 style={{ backdropFilter: 'blur(4px)' }}
@@ -224,6 +226,7 @@ export function DashboardScreen({
                         <p className="text-[10px] text-slate-500 mt-0.5">Privacidad</p>
                       </div>
                       <button
+                        aria-label={isPrivacyMode ? 'Mostrar montos' : 'Ocultar montos'}
                         onClick={() => {
                           onTogglePrivacy()
                           setMenuOpen(false)

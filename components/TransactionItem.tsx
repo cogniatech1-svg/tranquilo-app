@@ -69,6 +69,7 @@ export function TransactionItem({
         <div className="flex gap-0.5 shrink-0">
           {onEdit && (
             <button
+              aria-label={`Editar ${expense.concept}`}
               onClick={() => onEdit(expense)}
               className="p-1.5 text-slate-500 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors"
             >
@@ -77,6 +78,7 @@ export function TransactionItem({
           )}
           {onDelete && (
             <button
+              aria-label={`Eliminar ${expense.concept}`}
               onClick={() => onDelete(expense.id)}
               className="p-1.5 text-slate-500 hover:text-red-500 rounded-xl hover:bg-red-50 transition-colors"
             >
