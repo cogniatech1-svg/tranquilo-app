@@ -258,9 +258,13 @@ export function repairMonthRecord(record: any): MonthRecord {
 }
 
 /**
- * Deduplicate expenses by (date, amount, concept)
- * Removes exact duplicates while preserving first occurrence
- * Normalizes concept to handle spacing and case differences
+ * Elimina gastos repetidos por `id`.
+ *
+ * NO compara fecha, monto y concepto: los gastos de un mismo día se guardan con la misma
+ * hora, así que dos compras idénticas reales (dos tintos de $2.500 el mismo día) tienen
+ * la misma fecha, monto y concepto. Tratarlas como duplicadas las borraba al cargar la app
+ * y el guardado automático las eliminaba también de Supabase.
+ * Un registro realmente duplicado comparte `id` (la base usa `id` como llave única).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function deduplicateExpenses(expenses: any[]): any[] {
@@ -271,21 +275,19 @@ function deduplicateExpenses(expenses: any[]): any[] {
   const deduplicated: any[] = []
 
   for (const exp of expenses) {
-    // Normalize concept: trim, lowercase, remove extra spaces
-    const normalizedConcept = (exp.concept || '').trim().toLowerCase().replace(/\s+/g, ' ')
-
-    // Create a unique key from date + amount + normalized concept
-    const key = `${exp.date}|${exp.amount}|${normalizedConcept}`
-
-    if (!seen.has(key)) {
-      seen.add(key)
+    if (!exp || typeof exp.id !== 'string') {
+      deduplicated.push(exp)
+      continue
+    }
+    if (!seen.has(exp.id)) {
+      seen.add(exp.id)
       deduplicated.push(exp)
     }
   }
 
   if (deduplicated.length < expenses.length) {
     console.warn(
-      `[dataMigration] Deduplicated ${expenses.length - deduplicated.length} duplicate expense(s)`
+      `[dataMigration] Deduplicated ${expenses.length - deduplicated.length} duplicate expense(s) by id`
     )
   }
 
