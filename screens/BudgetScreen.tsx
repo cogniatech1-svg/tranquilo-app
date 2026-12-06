@@ -6,6 +6,8 @@ import { Card } from '../components/ui/Card'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { PrimaryButton } from '../components/ui/PrimaryButton'
+import { RecurringSection } from '../components/RecurringSection'
+import type { ComponentProps } from 'react'
 import { PocketCard } from '../components/PocketCard'
 import { Icon } from '../components/ui/Icon'
 import { InsightDonut } from '../components/InsightDonut'
@@ -54,6 +56,8 @@ interface Props {
   plannedSavings?: number
   investments?: Investment[]
   investmentPayments?: InvestmentPayment[]
+  recurring: ComponentProps<typeof RecurringSection>['recurring']
+  onSaveExpense: ComponentProps<typeof RecurringSection>['onSaveExpense']
 }
 
 export function BudgetScreen({
@@ -84,6 +88,8 @@ export function BudgetScreen({
   plannedSavings = 0,
   investments = [],
   investmentPayments = [],
+  recurring,
+  onSaveExpense,
 }: Props) {
   // EXTRAER DEL SNAPSHOT (ÚNICA FUENTE DE VERDAD)
   const {
@@ -995,6 +1001,16 @@ export function BudgetScreen({
             </Card>
           </div>
         )}
+
+        <RecurringSection
+          key={JSON.stringify([recurring.ownerId, activeMonth])}
+          recurring={recurring}
+          activeMonth={activeMonth}
+          expenses={expenses}
+          pockets={pockets}
+          money={mm}
+          onSaveExpense={onSaveExpense}
+        />
 
         {/* ── Inversiones del mes ──────────────────────────────────────────── */}
         {investmentBreakdownList.length > 0 && (

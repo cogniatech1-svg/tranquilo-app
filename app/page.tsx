@@ -14,6 +14,7 @@ import { calculateCarryOver } from '../lib/carryOver'
 import { getOrCreateMonth, inheritPockets } from '../lib/monthRecord'
 import { InvestmentsScreen } from '../screens/InvestmentsScreen'
 import { useInvestments } from '../lib/hooks/useInvestments'
+import { useRecurring } from '../lib/hooks/useRecurring'
 import { ProfileScreen } from '../screens/ProfileScreen'
 import { OnboardingScreen } from '../screens/OnboardingScreen'
 import { WelcomeScreen } from '../screens/WelcomeScreen'
@@ -174,6 +175,7 @@ export default function Home() {
     updatePayment,
     removePayment,
   } = useInvestments(userId || guestUserId)
+  const recurring = useRecurring(userId || guestUserId)
 
   const investmentPaymentsThisMonth = investmentPayments
     .filter((p) => p.date.startsWith(activeMonth))
@@ -2593,6 +2595,8 @@ export default function Home() {
             plannedSavings={savings ?? 0}
             investments={investments}
             investmentPayments={investmentPayments}
+            recurring={recurring}
+            onSaveExpense={handleSaveExpense}
           />
         )}
         {activeTab === 'inversiones' && (
