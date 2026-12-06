@@ -30,14 +30,18 @@ export function useRecurring(userId: string | null) {
     }
   }, [])
 
-  const sync = useCallback((entry: Entry) => {
-    // Una respuesta anterior no debe reemplazar una edición local.
-    queue.current = queue.current.then(async () => {
-      if (current.current !== entry) return
-      const rules = await syncRecurring(entry.userId, entry.store.changes)
-      if (rules && current.current === entry) publish({ userId: entry.userId, store: { rules, changes: {} } })
-    })
-  }, [publish])
+  const sync = useCallback(
+    (entry: Entry) => {
+      // Una respuesta anterior no debe reemplazar una edición local.
+      queue.current = queue.current.then(async () => {
+        if (current.current !== entry) return
+        const rules = await syncRecurring(entry.userId, entry.store.changes)
+        if (rules && current.current === entry)
+          publish({ userId: entry.userId, store: { rules, changes: {} } })
+      })
+    },
+    [publish]
+  )
 
   useEffect(() => {
     if (!userId) return

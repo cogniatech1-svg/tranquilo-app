@@ -6,7 +6,10 @@ export async function syncRecurring(
   changes: Record<string, RecurringRule | null>
 ): Promise<RecurringRule[] | null> {
   try {
-    const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession()
     if (sessionError) throw sessionError
     if (session?.user.id !== userId || session.user.is_anonymous) return null
 
@@ -19,10 +22,17 @@ export async function syncRecurring(
     }
     const deleted = Object.keys(changes).filter((id) => changes[id] === null)
     if (deleted.length) {
-      const { error } = await supabase.from('recurring_rules').delete().eq('user_id', userId).in('id', deleted)
+      const { error } = await supabase
+        .from('recurring_rules')
+        .delete()
+        .eq('user_id', userId)
+        .in('id', deleted)
       if (error) throw error
     }
-    const { data, error } = await supabase.from('recurring_rules').select('rule').eq('user_id', userId)
+    const { data, error } = await supabase
+      .from('recurring_rules')
+      .select('rule')
+      .eq('user_id', userId)
     if (error) throw error
     return data.map(({ rule }) => rule as RecurringRule)
   } catch (error) {

@@ -3,13 +3,25 @@ import { syncRecurring } from '../recurringCloud'
 import type { RecurringRule } from '../recurring'
 
 const { from, getSession, upsert, remove, select } = vi.hoisted(() => ({
-  from: vi.fn(), getSession: vi.fn(), upsert: vi.fn(), remove: vi.fn(), select: vi.fn(),
+  from: vi.fn(),
+  getSession: vi.fn(),
+  upsert: vi.fn(),
+  remove: vi.fn(),
+  select: vi.fn(),
 }))
 vi.mock('../supabase', () => ({ supabase: { auth: { getSession }, from } }))
 
 const userId = 'cuenta-ficticia'
-const rule: RecurringRule = { id: 'r1', concept: 'Arriendo', amount: 500, pocketId: 'p1',
-  frequency: 'monthly', dayOfMonth: 1, startMonth: '2026-06', active: true }
+const rule: RecurringRule = {
+  id: 'r1',
+  concept: 'Arriendo',
+  amount: 500,
+  pocketId: 'p1',
+  frequency: 'monthly',
+  dayOfMonth: 1,
+  startMonth: '2026-06',
+  active: true,
+}
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -35,7 +47,10 @@ it('devuelve null y solo emite una advertencia si falta la tabla', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   try {
     await expect(syncRecurring(userId, { r1: rule })).resolves.toBeNull()
-    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('reglas recurrentes'), error)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('reglas recurrentes'),
+      error
+    )
     expect(select).not.toHaveBeenCalled()
   } finally {
     warn.mockRestore()
