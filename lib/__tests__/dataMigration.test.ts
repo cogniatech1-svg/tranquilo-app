@@ -228,6 +228,27 @@ describe('repairMonthRecord — estructura y campos', () => {
     expect(repairStoredData(data)).toEqual(repaired)
   })
 
+  it('no duplica el presupuesto cuando el mismo bolsillo viene repetido con el mismo id', () => {
+    const pocket = { id: 'hogar', name: 'Hogar', budget: 500 }
+    expect(repairMonthRecord({ pockets: [pocket, { ...pocket }] }).pockets).toEqual([pocket])
+  })
+
+  it('no duplica el presupuesto cuando solo cambian las mayúsculas del id y el resto es igual', () => {
+    const first = { id: 'Hogar', name: 'Hogar', icon: '🏠', budget: 500 }
+    const second = { id: 'hogar', name: ' hogar ', icon: '🏠', budget: 500 }
+    expect(repairMonthRecord({ pockets: [first, second] }).pockets).toEqual([
+      { ...first, id: 'hogar' },
+    ])
+  })
+
+  it('suma el presupuesto cuando los bolsillos son distintos aunque el id normalizado coincida', () => {
+    const first = { id: 'Hogar', name: 'Hogar', budget: 500 }
+    const second = { id: 'hogar', name: 'Casa', budget: 500 }
+    expect(repairMonthRecord({ pockets: [first, second] }).pockets).toEqual([
+      { ...first, id: 'hogar', budget: 1000 },
+    ])
+  })
+
   it('conserva el presupuesto en cero cuando los dos bolsillos tienen cero', () => {
     const first = { id: 'Hogar', name: 'Hogar', budget: 0 }
     const second = { id: 'hogar', name: 'Casa', budget: 0 }

@@ -78,14 +78,27 @@ export function normalizePocketId(id: string): string {
 function repairPockets(existingPockets: Pocket[]): Pocket[] {
   // Create a map of normalized ID -> pocket from existing pockets
   const pocketMap = new Map<string, Pocket>()
+  const originals = new Map<string, Pocket>()
+  const sameName = (a: Pocket, b: Pocket) =>
+    String(a.name ?? '')
+      .trim()
+      .toLowerCase() ===
+    String(b.name ?? '')
+      .trim()
+      .toLowerCase()
   for (const p of existingPockets) {
     const normalizedId = normalizePocketId(p.id)
     const first = pocketMap.get(normalizedId)
-    if (first) {
-      first.budget += p.budget
-    } else {
+    const original = originals.get(normalizedId)
+    if (!first || !original) {
       pocketMap.set(normalizedId, { ...p, id: normalizedId })
+      originals.set(normalizedId, p)
+      continue
     }
+    // Un registro repetido (mismo id exacto, o mismo nombre y presupuesto) no se suma: duplicaría
+    // el presupuesto. Solo se suman bolsillos distintos que terminan con el mismo id normalizado.
+    const isRepeat = p.id === original.id || (sameName(p, original) && p.budget === original.budget)
+    if (!isRepeat) first.budget += p.budget
   }
 
   if (existingPockets.length !== pocketMap.size) {
