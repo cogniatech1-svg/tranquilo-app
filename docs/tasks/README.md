@@ -37,6 +37,9 @@ Antes de enviar una spec se coteja la lista de archivos permitidos con el códig
 | ----------------------- | ------------------------------------------- | ---------- | --------- |
 | [TASK-001](TASK-001.md) | Motor de gastos recurrentes (lógica pura)   | —          | Fusionada |
 | [TASK-002](TASK-002.md) | Pruebas de caracterización de dataMigration | —          | En curso  |
+| [TASK-003](TASK-003.md) | Pruebas de insightsEngine                   | —          | En cola   |
+| [TASK-004](TASK-004.md) | Pruebas del guardado en Supabase            | —          | En cola   |
+| [TASK-005](TASK-005.md) | Pruebas end-to-end (Playwright)             | —          | En cola   |
 
 ## Trabajo de Claude (no se delega a Codex)
 
