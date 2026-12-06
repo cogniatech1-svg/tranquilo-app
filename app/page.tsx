@@ -1247,8 +1247,11 @@ export default function Home() {
       try {
         await saveUserData(saveUserId, dataToSave)
         console.log('[SAVE-NOW] ✅ Guardado inmediato exitoso para userId:', saveUserId)
+        setSyncError(null)
+        setLastSyncTime(Date.now())
       } catch (e) {
         console.error('[SAVE-NOW] ❌ Error en guardado inmediato:', e)
+        setSyncError(`Error de sincronización: ${getErrorMessage(e)}`)
       } finally {
         saveInProgressRef.current = false
       }
