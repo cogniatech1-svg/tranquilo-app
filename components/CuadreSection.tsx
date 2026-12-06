@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import type { useCommitments } from '../lib/hooks/useCommitments'
 import { checkBalance, summarizeBalance, type BalanceCheck, type Debt } from '../lib/reconcile'
 import type { ExpensePayload, Pocket } from '../lib/types'
+import { parseMoneyInput } from '../lib/moneyInput'
 import { parseAmount } from '../lib/utils'
 import { Card } from './ui/Card'
 import { SectionHeader } from './ui/SectionHeader'
@@ -45,11 +46,17 @@ export function CuadreSection({
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const concept = String(fields.get('concept')).trim()
+    const amount = parseMoneyInput(String(fields.get('amount')))
     if (!concept) return
+    if (!amount) {
+      setError('Escribe un monto válido, por ejemplo 150.000.')
+      return
+    }
+    setError('')
     commitments.saveDebt({
       id: debt?.id,
       concept,
-      amount: Number(fields.get('amount')),
+      amount,
       dueDate: String(fields.get('dueDate')) || undefined,
       deducted: fields.get('deducted') === 'yes',
       paid: debt?.paid ?? false,
@@ -150,7 +157,6 @@ export function CuadreSection({
                 type={amountType}
                 inputMode="numeric"
                 required
-                pattern="0*[1-9][0-9]{0,14}"
                 defaultValue={debt?.amount}
               />
             </label>

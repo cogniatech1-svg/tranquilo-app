@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import type { useRecurring } from '../lib/hooks/useRecurring'
 import { pendingForMonth, type ExpectedExpense, type RecurringRule } from '../lib/recurring'
+import { parseMoneyInput } from '../lib/moneyInput'
 import type { Expense, ExpensePayload, Pocket } from '../lib/types'
 import { Card } from './ui/Card'
 import { SectionHeader } from './ui/SectionHeader'
@@ -48,7 +49,7 @@ export function RecurringSection({
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const concept = String(fields.get('concept') ?? '').trim()
-    const amount = Number(fields.get('amount'))
+    const amount = parseMoneyInput(String(fields.get('amount'))) ?? 0
     const dayOfMonth = Number(fields.get('day'))
     const pocketId = String(fields.get('pocket') ?? '')
     const startMonth = String(fields.get('start') ?? '')
@@ -201,9 +202,8 @@ export function RecurringSection({
               <input
                 className={input}
                 name="amount"
-                type="number"
-                min="1"
-                step="1"
+                type="text"
+                inputMode="numeric"
                 required
                 defaultValue={rule?.amount}
               />

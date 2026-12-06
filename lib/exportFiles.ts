@@ -12,6 +12,16 @@ const columnWidths: Record<string, number> = {
   Día: 8,
 }
 
+/** "2026-12" → "Diciembre 2026". Cualquier otro texto se devuelve igual. */
+export function monthName(value: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return value
+  const date = new Date(value + '-15T12:00:00Z')
+  const month = new Intl.DateTimeFormat('es', { month: 'long', timeZone: 'UTC' }).format(date)
+  return `${month.charAt(0).toUpperCase()}${month.slice(1)} ${value.slice(0, 4)}`
+}
+
+const highlight = { fontWeight: 'bold' as const, backgroundColor: '#CCFBF1' }
+
 function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -49,13 +59,22 @@ export async function downloadExport(data: ExportData, period: string, format: E
         backgroundColor: '#0F766E',
         color: '#FFFFFF',
       })),
-      ...rows.map((row) =>
-        row.map((value, index) =>
-          typeof value === 'number' && headers[index] !== 'Día'
-            ? { value, format: Number.isInteger(value) ? '#,##0' : '#,##0.00########' }
-            : value
-        )
-      ),
+      ...rows.map((row) => {
+        // Título de mes (una sola celda), subtotales y totales van resaltados.
+        const isTitle = row.length === 1
+        const strong = isTitle || row[0] === 'Subtotal' || row[0] === 'Totales'
+        const cells = isTitle ? headers.map((_, index) => (index === 0 ? row[0] : null)) : row
+        return cells.map((raw, index) => {
+          const value = typeof raw === 'string' && index === 0 ? monthName(raw) : raw
+          const style = strong ? highlight : {}
+          if (typeof value === 'number' && headers[index] !== 'Día') {
+            const format = Number.isInteger(value) ? '#,##0' : '#,##0.00########'
+            return { value, format, ...style }
+          }
+          if (!strong) return value
+          return value === null ? { value: '', ...style } : { value, ...style }
+        })
+      }),
     ],
   }))
   download(await writeExcelFile(sheets).toBlob(), filename)

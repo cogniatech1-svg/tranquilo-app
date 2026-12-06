@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { buildExportData, listExportMonths, type ExportSource } from '../lib/exportData'
-import { downloadExport } from '../lib/exportFiles'
+import { downloadExport, monthName } from '../lib/exportFiles'
 import { getCurrentMonth } from '../lib/utils'
 
 export function ExportSheet({ source, onClose }: { source: ExportSource; onClose: () => void }) {
@@ -57,7 +57,7 @@ export function ExportSheet({ source, onClose }: { source: ExportSource; onClose
           >
             {months.map((month) => (
               <option key={month} value={month}>
-                {month}
+                {monthName(month)}
               </option>
             ))}
             <option value="all">Todo el historial</option>

@@ -44,8 +44,8 @@ Antes de enviar una spec se coteja la lista de archivos permitidos con el códig
 | [TASK-007](TASK-007.md) | Nombres accesibles en botones de solo ícono       | —          | En cola   |
 | [TASK-008](TASK-008.md) | Conectar los gastos recurrentes a la pantalla     | 001        | Fusionada |
 | [TASK-009](TASK-009.md) | Registro automático de recurrentes fijos          | 008        | Fusionada |
-| [TASK-010](TASK-010.md) | Descargar historial por mes y diferenciado        | -          | En curso  |
-| [TASK-011](TASK-011.md) | Cuadre con mi cuenta y dinero que debo            | reconcile  | En curso  |
+| [TASK-010](TASK-010.md) | Descargar historial por mes y diferenciado        | -          | Fusionada |
+| [TASK-011](TASK-011.md) | Cuadre con mi cuenta y dinero que debo            | reconcile  | Fusionada |
 
 ## Trabajo de Claude (no se delega a Codex)
 
