@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { repairMonthRecord, repairStoredData } from '../dataMigration'
 import {
   DEFAULT_POCKETS,
@@ -192,12 +192,47 @@ describe('repairMonthRecord — estructura y campos', () => {
     expect(repairMonthRecord({ manualBudget }).manualBudget).toBe(manualBudget)
   })
 
-  // REVISAR: normalizar dos IDs al mismo valor conserva solo el primer bolsillo y su presupuesto.
-  it('deduplica por ID normalizado, dando prioridad al primer bolsillo', () => {
-    const first = { id: 'Café', name: 'Café', budget: 1000 }
-    const second = { id: 'cafe', name: 'Red de cafés', budget: 2000 }
+  it('suma presupuestos sin gastos y conserva los datos del primer bolsillo', () => {
+    const first = { id: 'Café', name: 'Café', icon: '☕', budget: 1000 }
+    const second = { id: 'cafe', name: 'Red de cafés', icon: '🏠', budget: 2000 }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const result = repairMonthRecord({ pockets: [first, second] })
+      expect(result.pockets).toEqual([{ ...first, id: 'cafe', budget: 3000 }])
+      expect(result.expenses).toEqual([])
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('bolsillos con el mismo ID'))
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('combina tres bolsillos y conserva sus gastos sin mutar el historial de entrada', () => {
+    const first = Object.freeze({ id: 'Café', name: 'Café', icon: '☕', budget: 1000 })
+    const second = Object.freeze({ id: 'cafe', name: 'Red de cafés', budget: 0 })
+    const third = Object.freeze({ id: 'CAFÉ', name: 'Otro café', budget: 2000 })
+    const expenses = Object.freeze([
+      Object.freeze(expense('a', 'tinto', 100, first.id)),
+      Object.freeze(expense('b', 'latte', 200, second.id)),
+      Object.freeze(expense('c', 'moca', 300, third.id)),
+    ])
+    const month = Object.freeze({ pockets: Object.freeze([first, second, third]), expenses })
+    const monthlyHistory = Object.freeze({ '2026-12': month })
+    const data = Object.freeze({ monthlyHistory })
+
+    const repaired = repairStoredData(data)
+    expect(repaired.monthlyHistory?.['2026-12']).toMatchObject({
+      pockets: [{ ...first, id: 'cafe', budget: 3000 }],
+      expenses: expenses.map((original) => ({ ...original, pocketId: 'cafe' })),
+    })
+    expect(repairStoredData(repaired)).toEqual(repaired)
+    expect(repairStoredData(data)).toEqual(repaired)
+  })
+
+  it('conserva el presupuesto en cero cuando los dos bolsillos tienen cero', () => {
+    const first = { id: 'Hogar', name: 'Hogar', budget: 0 }
+    const second = { id: 'hogar', name: 'Casa', budget: 0 }
     expect(repairMonthRecord({ pockets: [first, second] }).pockets).toEqual([
-      { ...first, id: 'cafe' },
+      { ...first, id: 'hogar' },
     ])
   })
 })
@@ -235,9 +270,30 @@ describe('repairStoredData — estructura e historial', () => {
     })
   })
 
-  // REVISAR: después de reparar un mes nulo, la lectura del registro original aborta todo el historial.
-  it.each([null, undefined])('lanza si una entrada del historial es %j', (month) => {
-    expect(() => repairStoredData({ monthlyHistory: { '2026-12': month } })).toThrow(TypeError)
+  it.each([null, undefined, 'inválido', 42])('repara un mes %j y conserva su clave', (month) => {
+    const data = { monthlyHistory: { '2026-12': month } }
+    expect(repairStoredData(data).monthlyHistory).toEqual({
+      '2026-12': repairMonthRecord({}),
+    })
+  })
+
+  it('repara un mes nulo entre dos meses válidos', () => {
+    const first = { income: 20000, pockets }
+    const last = { savings: 7000, pockets, expenses: [expense('a', 'almuerzo', 18000)] }
+    const monthlyHistory = { '2026-10': first, '2026-11': null, '2026-12': last }
+    expect(repairStoredData({ monthlyHistory }).monthlyHistory).toEqual({
+      '2026-10': repairMonthRecord(first),
+      '2026-11': repairMonthRecord({}),
+      '2026-12': repairMonthRecord(last),
+    })
+  })
+
+  it('conserva las claves de varios meses nulos', () => {
+    const monthlyHistory = { '2026-11': null, '2026-12': null }
+    expect(repairStoredData({ monthlyHistory }).monthlyHistory).toEqual({
+      '2026-11': repairMonthRecord({}),
+      '2026-12': repairMonthRecord({}),
+    })
   })
 })
 

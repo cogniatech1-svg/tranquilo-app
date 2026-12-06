@@ -75,33 +75,26 @@ export function normalizePocketId(id: string): string {
     .replace(/--+/g, '-')
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function ensurePocketsComplete(record: any): any {
-  const existingPockets = record.pockets ?? []
-
+function repairPockets(existingPockets: Pocket[]): Pocket[] {
   // Create a map of normalized ID -> pocket from existing pockets
   const pocketMap = new Map<string, Pocket>()
   for (const p of existingPockets) {
     const normalizedId = normalizePocketId(p.id)
-    if (!pocketMap.has(normalizedId)) {
-      // Normalize the pocket ID to ensure consistency
+    const first = pocketMap.get(normalizedId)
+    if (first) {
+      first.budget += p.budget
+    } else {
       pocketMap.set(normalizedId, { ...p, id: normalizedId })
     }
   }
 
-  // NO re-sembrar bolsillos "faltantes": un bolsillo ausente es una decisión
-  // del usuario (regla de negocio), no corrupción de datos. Esta función solo
-  // normaliza IDs y deduplica — nunca agrega ni elimina bolsillos.
-  const finalPockets = [...pocketMap.values()]
-
-  const originalCount = existingPockets.length
-  const finalCount = finalPockets.length
-  if (originalCount !== finalCount) {
-    console.warn(`[dataMigration] Pockets repaired: ${originalCount} → ${finalCount}`)
+  if (existingPockets.length !== pocketMap.size) {
+    console.warn(
+      `[dataMigration] Se combinaron bolsillos con el mismo ID normalizado: ${existingPockets.length} → ${pocketMap.size}`
+    )
   }
 
-  record.pockets = finalPockets
-  return record
+  return [...pocketMap.values()]
 }
 
 /**
@@ -231,16 +224,10 @@ export function repairMonthRecord(record: any): MonthRecord {
     record = {}
   }
 
-  // Normalizar IDs y deduplicar (no agrega ni elimina bolsillos)
-  ensurePocketsComplete(record)
+  const finalPockets = repairPockets(record.pockets ?? [])
 
   const repairedExpenses = repairExpenses(record.expenses ?? [])
   const deduplicatedExpenses = deduplicateExpenses(repairedExpenses)
-
-  // Resolve the final pockets array before sanitizing (so validIds are correct)
-  // Un array vacío es estado legítimo (el usuario eliminó sus bolsillos);
-  // solo el tipo corrupto (no-array) se repara, y se repara a vacío.
-  const finalPockets: Pocket[] = Array.isArray(record.pockets) ? record.pockets : []
 
   const sanitizedExpenses = sanitizeOrphanExpenses(deduplicatedExpenses, finalPockets)
 
@@ -319,24 +306,15 @@ export function repairStoredData(data: any): StoredData {
   }
 
   // Repair monthlyHistory
-  const repairedHistory: Record<string, MonthRecord> = {}
-  if (data.monthlyHistory && typeof data.monthlyHistory === 'object') {
-    for (const [month, record] of Object.entries(data.monthlyHistory)) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      repairedHistory[month] = repairMonthRecord(record as any)
-
-      // Check if month was repaired
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const originalPocketCount = (record as any).pockets?.length ?? 0
-      const repairedPocketCount = repairedHistory[month].pockets.length
-
-      if (originalPocketCount !== repairedPocketCount) {
-        console.warn(
-          `[dataMigration] Month ${month} pockets repaired: ${originalPocketCount} → ${repairedPocketCount}`
+  const repairedHistory =
+    data.monthlyHistory && typeof data.monthlyHistory === 'object'
+      ? Object.fromEntries(
+          Object.entries(data.monthlyHistory).map(([month, record]) => [
+            month,
+            repairMonthRecord(record),
+          ])
         )
-      }
-    }
-  }
+      : {}
 
   return {
     monthlyHistory: repairedHistory,
