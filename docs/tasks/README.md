@@ -42,6 +42,7 @@ Antes de enviar una spec se coteja la lista de archivos permitidos con el códig
 | [TASK-005](TASK-005.md) | Pruebas end-to-end (Playwright)                   | —          | En cola   |
 | [TASK-006](TASK-006.md) | Reparación de datos sin perder meses ni bolsillos | —          | En cola   |
 | [TASK-007](TASK-007.md) | Nombres accesibles en botones de solo ícono       | —          | En cola   |
+| [TASK-008](TASK-008.md) | Conectar los gastos recurrentes a la pantalla     | 001        | En cola   |
 
 ## Trabajo de Claude (no se delega a Codex)
 
