@@ -7,6 +7,7 @@ import { SectionHeader } from '../components/ui/SectionHeader'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { PrimaryButton } from '../components/ui/PrimaryButton'
 import { RecurringSection } from '../components/RecurringSection'
+import { CuadreSection } from '../components/CuadreSection'
 import type { ComponentProps } from 'react'
 import { PocketCard } from '../components/PocketCard'
 import { Icon } from '../components/ui/Icon'
@@ -16,7 +17,7 @@ import type { CountryConfig } from '../lib/config'
 import type { Expense, MonthRecord, Pocket } from '../lib/types'
 import type { Investment, InvestmentPayment } from '../lib/types/investment'
 import type { FinancialSnapshot } from '../lib/financialEngine'
-import { parseAmount } from '../lib/utils'
+import { getCurrentMonth, parseAmount } from '../lib/utils'
 import { MonthNavigator } from '../components/MonthNavigator'
 import { EmojiPicker } from '../components/EmojiPicker'
 import { guessIconFromName } from '../lib/config'
@@ -57,6 +58,7 @@ interface Props {
   investments?: Investment[]
   investmentPayments?: InvestmentPayment[]
   recurring: ComponentProps<typeof RecurringSection>['recurring']
+  commitments: ComponentProps<typeof CuadreSection>['commitments']
   onSaveExpense: ComponentProps<typeof RecurringSection>['onSaveExpense']
 }
 
@@ -89,6 +91,7 @@ export function BudgetScreen({
   investments = [],
   investmentPayments = [],
   recurring,
+  commitments,
   onSaveExpense,
 }: Props) {
   // EXTRAER DEL SNAPSHOT (ÚNICA FUENTE DE VERDAD)
@@ -1255,6 +1258,18 @@ export function BudgetScreen({
               </div>
             </div>
           </Card>
+        )}
+        {activeMonth === getCurrentMonth() && (
+          <CuadreSection
+            key={commitments.ownerId}
+            commitments={commitments}
+            totalAvailable={totalAvailable}
+            totalExpenses={totalSpent}
+            pockets={pockets}
+            money={mm}
+            isPrivacyMode={isPrivacyMode}
+            onSaveExpense={onSaveExpense}
+          />
         )}
       </div>
     </div>

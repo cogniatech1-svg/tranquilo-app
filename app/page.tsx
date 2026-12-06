@@ -16,6 +16,7 @@ import { getOrCreateMonth, inheritPockets } from '../lib/monthRecord'
 import { InvestmentsScreen } from '../screens/InvestmentsScreen'
 import { useInvestments } from '../lib/hooks/useInvestments'
 import { useRecurring, useRecurringAuto } from '../lib/hooks/useRecurring'
+import { useCommitments } from '../lib/hooks/useCommitments'
 import { ProfileScreen } from '../screens/ProfileScreen'
 import { OnboardingScreen } from '../screens/OnboardingScreen'
 import { WelcomeScreen } from '../screens/WelcomeScreen'
@@ -179,6 +180,7 @@ export default function Home() {
   } = useInvestments(userId || guestUserId)
   const recurringOwner = userId || guestUserId
   const recurring = useRecurring(recurringOwner)
+  const commitments = useCommitments(recurringOwner)
   const recurringMonth = getCurrentMonth()
   const [checkedRecurringMonth, setCheckedRecurringMonth] = useState<string>()
   const [recurringDataOwner, setRecurringDataOwner] = useState<string | null>(null)
@@ -2587,6 +2589,7 @@ export default function Home() {
             investments={investments}
             investmentPayments={investmentPayments}
             recurring={recurring}
+            commitments={commitments}
             onSaveExpense={handleSaveExpense}
           />
         )}
