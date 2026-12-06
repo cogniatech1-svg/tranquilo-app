@@ -432,12 +432,14 @@ export function InvestmentsScreen({
                       </div>
                       <div className="flex items-center gap-0.5 shrink-0">
                         <button
+                          aria-label={`Editar ${inv.name}`}
                           onClick={() => startEditInvestment(inv)}
                           className="p-1.5 text-slate-400 hover:text-teal-600 transition-colors"
                         >
                           <Icon name="edit" size={15} />
                         </button>
                         <button
+                          aria-label={`Eliminar ${inv.name}`}
                           onClick={() => deleteInvestment(inv.id)}
                           className="p-1.5 text-slate-400 hover:text-red-500 transition-colors"
                         >
@@ -609,12 +611,14 @@ export function InvestmentsScreen({
                                   {fmt(p.amount)}
                                 </span>
                                 <button
+                                  aria-label={`Editar pago del ${p.date.slice(0, 10)}: ${p.notes || fmt(p.amount)}`}
                                   onClick={() => startEditPayment(inv.id, p)}
                                   className="p-1 text-slate-400 hover:text-teal-500 transition-colors"
                                 >
                                   <Icon name="edit" size={12} />
                                 </button>
                                 <button
+                                  aria-label={`Eliminar pago del ${p.date.slice(0, 10)}: ${p.notes || fmt(p.amount)}`}
                                   onClick={() => removePayment(p.id)}
                                   className="p-1 text-slate-400 hover:text-red-400 transition-colors"
                                 >

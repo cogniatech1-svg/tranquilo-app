@@ -119,6 +119,7 @@ export function TransactionsScreen({
             )}
           </div>
           <button
+            aria-label="Nuevo movimiento"
             onClick={onAdd}
             className="w-11 h-11 rounded-2xl flex items-center justify-center text-white transition-all active:scale-95 mb-0.5"
             style={{ background: DS.primaryGrad, boxShadow: '0 4px 12px rgba(15,118,110,.25)' }}
@@ -199,12 +200,14 @@ export function TransactionsScreen({
                           </div>
                           <div className="flex gap-0.5 shrink-0">
                             <button
+                              aria-label={`Editar ${inc.concept}`}
                               onClick={() => onEditIncome(inc)}
                               className="p-1.5 text-slate-500 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors"
                             >
                               <Icon name="edit" size={14} />
                             </button>
                             <button
+                              aria-label={`Eliminar ${inc.concept}`}
                               onClick={() => onDeleteExtraIncome(inc.id)}
                               className="p-1.5 text-slate-500 hover:text-red-500 rounded-xl hover:bg-red-50 transition-colors"
                             >
