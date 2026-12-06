@@ -85,18 +85,19 @@ pasa y pregunta. Si encuentras un problema ajeno a la tarea, anótalo en la nota
 
 ## 9. Roles y ciclo de trabajo
 
-| Quién                   | Rol                                                                                                                                                      |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Claude**              | Escribe las specs, revisa cada rama contra la spec y este archivo, corre las pruebas y verifica en el navegador. No implementa tareas asignadas a Codex. |
-| **Codex**               | Implementa tareas acotadas, cada una en su rama y worktree.                                                                                              |
-| **Persona responsable** | Prioriza, prueba en el celular y **aprueba cada fusión a `main`**.                                                                                       |
+| Quién                   | Rol                                                                                                                                                                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Claude**              | **Dirige el trabajo.** Escribe las specs, le envía las tareas a Codex, responde sus preguntas, revisa cada rama contra la spec y este archivo, corre las pruebas, verifica en el navegador y fusiona. No implementa tareas asignadas a Codex. |
+| **Codex**               | Implementa tareas acotadas, cada una en su rama y worktree.                                                                                                                                                                                   |
+| **Persona responsable** | Define el producto y prueba en el celular. Solo se le consulta lo esencial: dinero o créditos, publicar cambios que alteren lo que ven o guardan los datos reales, borrar datos, cuentas externas y las pruebas en el celular.                |
 
-Ciclo: spec → implementación en rama → revisión de Claude → corrección → aprobación de la persona → fusión a `main`
+Ciclo: spec → implementación en rama → revisión de Claude → corrección → pruebas reales → fusión a `main`
 con `git merge --no-ff` → despliegue → prueba en el celular.
 
 - Lo que escribe uno lo revisa el otro.
 - Codex no aprueba sus propios cambios de persistencia, sincronización, autenticación ni seguridad.
-- Un push a `main` despliega a producción (Vercel y Cloudflare). Solo se hace con aprobación de la persona.
+- Un push a `main` despliega a producción (Vercel y Cloudflare). Claude lo hace tras revisar y probar; si el cambio altera
+  lo que ven o guardan los datos reales, avisa a la persona al publicarlo y deja el comando para revertirlo.
 - Para deshacer un cambio publicado: `git revert -m 1 <commit del merge>`.
 - Varias tareas pueden ir en paralelo solo si no tocan los mismos archivos. `app/page.tsx` es el punto donde más
   chocan los cambios: lo toca un solo agente a la vez.
