@@ -245,17 +245,17 @@ Tranquilo es una PWA con Service Worker (`public/sw.js`), que decide qué mostra
 
 Este README es público: aquí solo van nombres y rutas, nunca claves ni correos.
 
-| Qué                         | Dónde está                                                                                                         | Para qué se usa                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| Código                      | GitHub, repositorio `cogniatech1-svg/tranquilo-app`, rama `main`                                                   | Fuente de todo. Un push a `main` despliega a Vercel y a Cloudflare                       |
-| App en producción (celular) | Vercel, proyecto `tranquilo-app`, `https://tranquilo-app.vercel.app`                                               | La que usa el celular                                                                    |
-| App en producción (espejo)  | Cloudflare Pages, proyecto `tranquilo-cloudflare`, `https://tranquilo-cloudflare.pages.dev`                        | Segundo despliegue, con la misma `main`                                                  |
-| Base de datos y cuentas     | Supabase, organización `cognia` (plan gratuito), proyecto **Tranquilo**, ID `ktzuofbztpejwfagbmkm`, región East US | Gastos, bolsillos, ingresos, usuarios y reglas recurrentes                               |
-| Editor de SQL               | Supabase → proyecto Tranquilo → **SQL Editor**                                                                     | Aquí se pegan las migraciones de `supabase/migrations/`                                  |
-| Migraciones SQL             | `supabase/migrations/` y `scripts/rls_*.sql`                                                                       | Cambios de la base. **No se aplican solos**: se pegan a mano en el SQL Editor            |
-| Claves y variables          | `.env.local` en tu PC (no está en Git); en Vercel y en Cloudflare Pages, sección de variables de entorno           | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
-| Tareas delegadas a Codex    | `docs/tasks/` (índice en `docs/tasks/README.md`)                                                                   | Una especificación por tarea y su estado                                                 |
-| Reglas para agentes         | `AGENTS.md` y `CLAUDE.md`                                                                                          | Qué se puede y qué no se puede tocar                                                     |
+| Qué                               | Dónde está                                                                                                         | Para qué se usa                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Código                            | GitHub, repositorio `cogniatech1-svg/tranquilo-app`, rama `main`                                                   | Fuente de todo. Un push a `main` despliega a Vercel y a Cloudflare                       |
+| App en producción (la que se usa) | Cloudflare Pages, proyecto `tranquilo-cloudflare`, `https://tranquilo-cloudflare.pages.dev`                        | La que se instala en el celular desde Chrome ("Instalar aplicación")                     |
+| Despliegue de respaldo            | Vercel, proyecto `tranquilo-app`, `https://tranquilo-app.vercel.app`                                               | Ya no se usa; sigue desplegando desde `main`                                             |
+| Base de datos y cuentas           | Supabase, organización `cognia` (plan gratuito), proyecto **Tranquilo**, ID `ktzuofbztpejwfagbmkm`, región East US | Gastos, bolsillos, ingresos, usuarios y reglas recurrentes                               |
+| Editor de SQL                     | Supabase → proyecto Tranquilo → **SQL Editor**                                                                     | Aquí se pegan las migraciones de `supabase/migrations/`                                  |
+| Migraciones SQL                   | `supabase/migrations/` y `scripts/rls_*.sql`                                                                       | Cambios de la base. **No se aplican solos**: se pegan a mano en el SQL Editor            |
+| Claves y variables                | `.env.local` en tu PC (no está en Git); en Vercel y en Cloudflare Pages, sección de variables de entorno           | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
+| Tareas delegadas a Codex          | `docs/tasks/` (índice en `docs/tasks/README.md`)                                                                   | Una especificación por tarea y su estado                                                 |
+| Reglas para agentes               | `AGENTS.md` y `CLAUDE.md`                                                                                          | Qué se puede y qué no se puede tocar                                                     |
 
 Notas:
 
