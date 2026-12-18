@@ -25,9 +25,11 @@ interface Props {
     income: number,
     aprilData?: MonthRecord
   ) => void
+  /** Aviso que llega desde fuera, por ejemplo si no se pudo revisar la cuenta. */
+  externalError?: string | null
 }
 
-export function OnboardingScreen({ config, onComplete }: Props) {
+export function OnboardingScreen({ config, onComplete, externalError }: Props) {
   const [hydrated, setHydrated] = useState(false)
   const [step, setStep] = useState<'income' | 'budget' | 'csv' | 'confirm'>('income')
   const [incomeInput, setIncomeInput] = useState('')
@@ -374,6 +376,11 @@ export function OnboardingScreen({ config, onComplete }: Props) {
                 )}
             </div>
 
+            {externalError && (
+              <p role="alert" className="text-red-300 text-xs font-medium">
+                {externalError}
+              </p>
+            )}
             <div className="space-y-3 pt-2">
               <button
                 onClick={handleConfirmStart}

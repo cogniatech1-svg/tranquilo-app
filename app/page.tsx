@@ -17,6 +17,7 @@ import { InvestmentsScreen } from '../screens/InvestmentsScreen'
 import { useInvestments } from '../lib/hooks/useInvestments'
 import { useRecurring, useRecurringAuto } from '../lib/hooks/useRecurring'
 import { useCommitments } from '../lib/hooks/useCommitments'
+import { checkAccountData } from '../lib/accountCheck'
 import { ProfileScreen } from '../screens/ProfileScreen'
 import { OnboardingScreen } from '../screens/OnboardingScreen'
 import { WelcomeScreen } from '../screens/WelcomeScreen'
@@ -197,6 +198,7 @@ export default function Home() {
 
   // ── SYNC ERROR TRACKING ────────────────────────────────────────────────────
   const [syncError, setSyncError] = useState<string | null>(null)
+  const [onboardingError, setOnboardingError] = useState<string | null>(null)
   const [lastSyncTime, setLastSyncTime] = useState<number | null>(null)
   const [isSyncing, setIsSyncing] = useState(false)
   const [isAuthenticating, setIsAuthenticating] = useState(false)
@@ -2100,6 +2102,26 @@ export default function Home() {
       // requireUserId() GARANTIZA un string válido (auth, guest existente, o nuevo guest)
       const currentUserId: string = await requireUserId()
 
+      // PROTECCIÓN: la bienvenida solo es para cuentas sin datos. Una cuenta que ya tiene meses
+      // en la nube (p. ej. al iniciar sesión en un celular nuevo, que no tiene la marca local de
+      // bienvenida) NUNCA se sobrescribe con los bolsillos de arranque. Si ya hay datos, se marca
+      // la bienvenida como hecha y se recarga para cargar lo guardado. Si no se puede comprobar,
+      // no se escribe nada.
+      if (userId) {
+        const account = await checkAccountData(currentUserId)
+        if (account === 'has-data') {
+          localStorage.setItem(`${ONBOARDING_FLAG}_${currentUserId}`, 'true')
+          window.location.reload()
+          return
+        }
+        if (account === 'unknown') {
+          setOnboardingError(
+            'No pudimos revisar tu cuenta. Revisa tu conexión e inténtalo de nuevo.'
+          )
+          return
+        }
+      }
+
       // Mark onboarding as complete for this user
       localStorage.setItem(`${ONBOARDING_FLAG}_${currentUserId}`, 'true')
 
@@ -2484,7 +2506,13 @@ export default function Home() {
 
   // ── Onboarding ────────────────────────────────────────────────────────────
   if (screen === 'onboarding') {
-    return <OnboardingScreen config={config} onComplete={handleOnboardingComplete} />
+    return (
+      <OnboardingScreen
+        config={config}
+        onComplete={handleOnboardingComplete}
+        externalError={onboardingError}
+      />
+    )
   }
 
   // ── Main app ──────────────────────────────────────────────────────────────
