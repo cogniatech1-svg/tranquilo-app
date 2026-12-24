@@ -49,16 +49,18 @@ const remove =
   >()
 
 let saveUserData: typeof import('../supabase').saveUserData
+let resetSavedSnapshots: typeof import('../supabase').resetSavedSnapshots
 
 beforeAll(async () => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://tranquilo.invalid')
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valor-ficticio')
-  ;({ saveUserData } = await import('../supabase'))
+  ;({ saveUserData, resetSavedSnapshots } = await import('../supabase'))
 })
 
 afterAll(() => vi.unstubAllEnvs())
 
 beforeEach(() => {
+  resetSavedSnapshots()
   vi.clearAllMocks()
   upsert.mockReset().mockResolvedValue({ error: null })
   remove.mockReset().mockResolvedValue({ error: null })
@@ -210,6 +212,77 @@ describe('saveUserData', () => {
     ).resolves.toBeUndefined()
     expect(from).not.toHaveBeenCalledWith('expenses')
     expect(from).toHaveBeenCalledWith('extra_incomes')
+  })
+
+  describe('guarda solo lo que cambió y el mes actual primero', () => {
+    const writtenMonths = (table: string) =>
+      upsert.mock.calls
+        .filter(([name]) => name === table)
+        .map(([, payload]) =>
+          Array.isArray(payload) ? payload[0].month : (payload as { month: string }).month
+        )
+
+    it('no vuelve a subir meses sin cambios', async () => {
+      await saveUserData(userId, sampleData())
+      upsert.mockClear()
+      remove.mockClear()
+      await expect(saveUserData(userId, sampleData())).resolves.toBeUndefined()
+      expect(upsert.mock.calls.map(([table]) => table)).toEqual(['users'])
+      expect(remove).not.toHaveBeenCalled()
+    })
+
+    it('sube solo el mes que cambió', async () => {
+      await saveUserData(userId, sampleData())
+      upsert.mockClear()
+      const data = sampleData()
+      data.monthlyHistory![may] = {
+        ...month(may),
+        expenses: [
+          ...month(may).expenses,
+          {
+            id: 'gasto-nuevo',
+            date: '2026-05-09',
+            amount: 100,
+            concept: 'Café',
+            pocketId: 'comida',
+          },
+        ],
+      }
+      await saveUserData(userId, data)
+      expect(writtenMonths('monthly_records')).toEqual([may])
+      expect(writtenMonths('expenses')).toEqual([may])
+      expect(upsert).toHaveBeenCalledWith(
+        'expenses',
+        expect.arrayContaining([expect.objectContaining({ id: 'gasto-nuevo' })])
+      )
+    })
+
+    it('sube primero el mes actual', async () => {
+      await saveUserData(userId, { ...sampleData(), currentMonth: may })
+      expect(writtenMonths('monthly_records')).toEqual([may, april])
+    })
+
+    it('si un mes falla, lo reintenta en el siguiente guardado y no repite los que salieron bien', async () => {
+      upsert.mockImplementation(async (table, payload) => ({
+        error:
+          table === 'expenses' &&
+          Array.isArray(payload) &&
+          payload.some((row: { month?: string }) => row.month === april)
+            ? failure
+            : null,
+      }))
+      await expect(saveUserData(userId, sampleData())).rejects.toThrow(cloudError('gastos'))
+      upsert.mockReset().mockResolvedValue({ error: null })
+      await expect(saveUserData(userId, sampleData())).resolves.toBeUndefined()
+      expect(writtenMonths('monthly_records')).toEqual([april])
+    })
+
+    it('no confunde a personas distintas', async () => {
+      await saveUserData(userId, sampleData())
+      upsert.mockClear()
+      await saveUserData('otra-persona', sampleData())
+      expect(writtenMonths('monthly_records')).toEqual([april, may])
+    })
   })
 
   it.each(['', '   '])(

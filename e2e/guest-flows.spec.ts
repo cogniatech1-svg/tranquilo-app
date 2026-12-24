@@ -31,7 +31,14 @@ const investment: Investment = {
 
 const test = base.extend<{
   missingCurrentMonth: boolean
-  cloud: { rejectExpenses: boolean; savedExpenseWrites: number }
+  cloud: {
+    rejectExpenses: boolean
+    dropConnection: boolean
+    expenseDelayMs: number
+    expenseInFlight: number
+    expenseBodies: string[]
+    savedExpenseWrites: number
+  }
 }>({
   missingCurrentMonth: [false, { option: true }],
   storageState: async ({ baseURL, missingCurrentMonth }, provide) => {
@@ -61,7 +68,14 @@ const test = base.extend<{
   cloud: [
     async ({ page, context, baseURL }, provide) => {
       if (!baseURL) throw new Error('Falta la URL local de Playwright')
-      const state = { rejectExpenses: false, savedExpenseWrites: 0 }
+      const state = {
+        rejectExpenses: false,
+        dropConnection: false,
+        expenseDelayMs: 0,
+        expenseInFlight: 0,
+        expenseBodies: [] as string[],
+        savedExpenseWrites: 0,
+      }
       const blocked: string[] = []
       const local = new URL(baseURL)
 
@@ -119,6 +133,16 @@ const test = base.extend<{
             json: { code: 'XX000', message: 'Fallo simulado' },
           })
         } else {
+          if (writingExpenses) {
+            state.expenseInFlight++
+            state.expenseBodies.push(request.postData() ?? '')
+            if (state.expenseDelayMs) await new Promise((r) => setTimeout(r, state.expenseDelayMs))
+            state.expenseInFlight--
+            if (state.dropConnection) {
+              await route.abort('failed')
+              return
+            }
+          }
           await route.fulfill({ status: 204, headers })
           if (writingExpenses) state.savedExpenseWrites++
         }
@@ -283,4 +307,51 @@ test('avisa del fallo al guardar gastos y retira el aviso cuando se recupera', a
   await expect(banner).toHaveCount(0)
   await expect(page.getByText('cartulina', { exact: true })).toBeVisible()
   await expect(page.getByText('marcador', { exact: true })).toBeVisible()
+})
+
+test('un gasto registrado mientras otro guardado sigue en curso también llega a la nube', async ({
+  page,
+  cloud,
+}) => {
+  test.setTimeout(60000)
+  cloud.expenseDelayMs = 6000
+  await addExpense(page, 'Primero')
+  await expect.poll(() => cloud.expenseInFlight, { timeout: 15000 }).toBe(1)
+  await addExpense(page, 'Segundo')
+  await expect
+    .poll(() => cloud.expenseBodies.some((body) => /segundo/i.test(body)), { timeout: 30000 })
+    .toBe(true)
+})
+
+test('si se corta la conexión al salir, no muestra error y reintenta al volver', async ({
+  page,
+  cloud,
+}) => {
+  test.setTimeout(60000)
+  await addExpense(page, 'Pasaje')
+  await expect.poll(() => cloud.savedExpenseWrites).toBeGreaterThan(0)
+  const saved = cloud.savedExpenseWrites
+  const setVisibility = (state: 'hidden' | 'visible') =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, state)
+  const banner = page.getByText(/Error crítico|Error de sincronización|No se guardaron/)
+
+  // La app sale a segundo plano justo cuando el guardado va a medias y el sistema corta la red.
+  cloud.expenseDelayMs = 1500
+  await addExpense(page, 'Tinto')
+  await expect.poll(() => cloud.expenseInFlight, { timeout: 15000 }).toBeGreaterThan(0)
+  await setVisibility('hidden')
+  cloud.dropConnection = true
+  await expect.poll(() => cloud.expenseInFlight, { timeout: 15000 }).toBe(0)
+  await page.waitForTimeout(4000)
+  await expect(banner).toHaveCount(0)
+
+  // Al volver, con red, se guarda lo pendiente sin pedir nada a la persona.
+  cloud.dropConnection = false
+  cloud.expenseDelayMs = 0
+  await setVisibility('visible')
+  await expect.poll(() => cloud.savedExpenseWrites, { timeout: 15000 }).toBeGreaterThan(saved)
+  await expect(banner).toHaveCount(0)
 })

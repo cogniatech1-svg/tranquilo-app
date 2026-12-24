@@ -21,6 +21,48 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 })
 
+// ── Registro de lo que ya está en la nube ─────────────────────────────────────
+// Guardar TODOS los meses en cada cambio eran ~50 peticiones seguidas (15-25 s en datos
+// móviles) y, como el mes actual se subía al final, un gasto nuevo se perdía si el celular
+// congelaba la app a mitad. Ahora se recuerda, por persona, la "firma" de cada parte (mes,
+// bolsillos, mapas) que se guardó COMPLETA y sin fallos; solo se vuelve a subir lo que cambió.
+// Si una parte falla, no se anota y se reintenta en el siguiente guardado. Vive en memoria: tras
+// recargar la app, loadUserData la inicializa con lo que acaba de leer de la nube.
+const savedSnapshots = new Map<string, Map<string, string>>()
+
+function snapshotsOf(userId: string): Map<string, string> {
+  let snapshots = savedSnapshots.get(userId)
+  if (!snapshots) {
+    snapshots = new Map()
+    savedSnapshots.set(userId, snapshots)
+  }
+  return snapshots
+}
+
+export function monthSignature(record: MonthRecord): string {
+  return JSON.stringify([
+    record.income,
+    record.savings,
+    record.manualBudget ?? null,
+    record.pockets ?? null,
+    record.expenses ?? [],
+    record.extraIncomes ?? [],
+  ])
+}
+
+/** Olvida lo anotado (para las pruebas y al cerrar sesión). */
+export function resetSavedSnapshots(): void {
+  savedSnapshots.clear()
+}
+
+function seedSavedSnapshots(userId: string, data: StoredData): void {
+  const snapshots = new Map<string, string>()
+  for (const [month, record] of Object.entries(data.monthlyHistory ?? {})) {
+    snapshots.set(`month:${month}`, monthSignature(record))
+  }
+  savedSnapshots.set(userId, snapshots)
+}
+
 /**
  * Save user financial data to Supabase (normalized schema)
  * Stores to: users, pockets, monthly_records, expenses, extra_incomes, concept_map, learned_category_map
@@ -112,7 +154,10 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
     console.log('[Supabase] 🟡 Guardando pockets:', {
       pocketCount: data.pockets?.length ?? 0,
     })
-    if (data.pockets && data.pockets.length > 0) {
+    const pocketsSignature = JSON.stringify(data.pockets ?? [])
+    const snapshots = snapshotsOf(userId)
+    if (data.pockets && data.pockets.length > 0 && snapshots.get('pockets') !== pocketsSignature) {
+      const pocketFailuresBefore = failures.length
       const { error: pocketError } = await supabase.from('pockets').upsert(
         data.pockets.map((pocket) => ({
           user_id: userId,
@@ -142,6 +187,7 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
           failures.push('bolsillos eliminados')
         }
       }
+      if (failures.length === pocketFailuresBefore) snapshots.set('pockets', pocketsSignature)
     }
 
     // 3. Save monthly records with their expenses and extra incomes
@@ -149,7 +195,19 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
       monthCount: data.monthlyHistory ? Object.keys(data.monthlyHistory).length : 0,
     })
     if (data.monthlyHistory) {
-      for (const [monthKey, monthRecord] of Object.entries(data.monthlyHistory)) {
+      // El mes actual primero: es donde la persona registra, y si la app se congela a mitad
+      // del guardado lo más importante ya quedó en la nube.
+      const monthKeys = Object.keys(data.monthlyHistory)
+      if (data.currentMonth && monthKeys.includes(data.currentMonth)) {
+        monthKeys.splice(monthKeys.indexOf(data.currentMonth), 1)
+        monthKeys.unshift(data.currentMonth)
+      }
+      for (const monthKey of monthKeys) {
+        const monthRecord = data.monthlyHistory[monthKey]
+        const signature = monthSignature(monthRecord)
+        // Sin cambios desde el último guardado completo de este mes: nada que subir.
+        if (snapshots.get(`month:${monthKey}`) === signature) continue
+        const monthFailuresBefore = failures.length
         // Upsert monthly_records
         if (monthRecord.manualBudget !== undefined && monthRecord.manualBudget !== null) {
           console.log(
@@ -267,11 +325,18 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
         }
         // When currentIncomeIds is empty: skip deletion to avoid wiping data
         // that wasn't yet loaded into local state.
+
+        if (failures.length === monthFailuresBefore) snapshots.set(`month:${monthKey}`, signature)
       }
     }
 
     // 4. Save concept map (optional - continue even if it fails)
-    if (data.conceptMap && Object.keys(data.conceptMap).length > 0) {
+    const conceptSignature = JSON.stringify(data.conceptMap ?? {})
+    if (
+      data.conceptMap &&
+      Object.keys(data.conceptMap).length > 0 &&
+      snapshots.get('concept') !== conceptSignature
+    ) {
       const { error: conceptError } = await supabase.from('concept_map').upsert(
         {
           user_id: userId,
@@ -284,11 +349,18 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
       if (conceptError) {
         console.warn('[Supabase] ⚠️ Warning saving concept map (non-blocking):', conceptError)
         // Don't throw - concept map is optional
+      } else {
+        snapshots.set('concept', conceptSignature)
       }
     }
 
     // 5. Save learned category map (optional - continue even if it fails)
-    if (data.learnedCategoryMap && Object.keys(data.learnedCategoryMap).length > 0) {
+    const learnedSignature = JSON.stringify(data.learnedCategoryMap ?? {})
+    if (
+      data.learnedCategoryMap &&
+      Object.keys(data.learnedCategoryMap).length > 0 &&
+      snapshots.get('learned') !== learnedSignature
+    ) {
       const { error: learnedError } = await supabase.from('learned_category_map').upsert(
         {
           user_id: userId,
@@ -304,6 +376,8 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
           learnedError
         )
         // Don't throw - learned category map is optional
+      } else {
+        snapshots.set('learned', learnedSignature)
       }
     }
     if (failures.length > 0) {
@@ -353,22 +427,18 @@ export async function loadUserData(userId: string): Promise<StoredData | null> {
       return null
     }
 
-    // 2. Load pockets
-    const { data: pocketsData, error: pocketsError } = await supabase
-      .from('pockets')
-      .select('*')
-      .eq('user_id', userId)
+    // 2 y 3. Bolsillos y registros mensuales: consultas independientes, en paralelo.
+    const [pocketsResult, monthlyResult] = await Promise.all([
+      supabase.from('pockets').select('*').eq('user_id', userId),
+      supabase.from('monthly_records').select('*').eq('user_id', userId),
+    ])
+    const { data: pocketsData, error: pocketsError } = pocketsResult
+    const { data: monthlyData, error: monthlyError } = monthlyResult
 
     if (pocketsError) {
       console.error('[Supabase] Error loading pockets:', pocketsError)
       return null
     }
-
-    // 3. Load all monthly records with their expenses and incomes
-    const { data: monthlyData, error: monthlyError } = await supabase
-      .from('monthly_records')
-      .select('*')
-      .eq('user_id', userId)
 
     if (monthlyError) {
       console.error('[Supabase] Error loading monthly records:', monthlyError)
@@ -377,27 +447,50 @@ export async function loadUserData(userId: string): Promise<StoredData | null> {
 
     const monthlyHistory: Record<string, MonthRecord> = {}
 
-    for (const monthRecord of monthlyData || []) {
-      const month = monthRecord.month
+    // Gastos e ingresos de TODOS los meses, más los dos mapas opcionales, se piden a la vez.
+    // Antes eran ~2 consultas seguidas por mes (más de 20 en total), que en datos móviles
+    // dejaban la pantalla de carga varios segundos. Se mantiene una consulta por mes (y no una
+    // sola) para no chocar con el límite de 1000 filas por consulta de Supabase.
+    const loadOptionalMap = async (table: string): Promise<Record<string, string>> => {
+      try {
+        const { data } = await supabase.from(table).select('*').eq('user_id', userId).single()
+        return data ? (data.data ?? data) : {}
+      } catch {
+        // La tabla puede no existir: es una función opcional.
+        return {}
+      }
+    }
+    const [monthResults, conceptMap, learnedCategoryMap] = await Promise.all([
+      Promise.all(
+        (monthlyData || []).map(async (monthRecord) => {
+          const [expensesResult, incomesResult] = await Promise.all([
+            supabase
+              .from('expenses')
+              .select('*')
+              .eq('user_id', userId)
+              .eq('month', monthRecord.month),
+            supabase
+              .from('extra_incomes')
+              .select('*')
+              .eq('user_id', userId)
+              .eq('month', monthRecord.month),
+          ])
+          return { monthRecord, expensesResult, incomesResult }
+        })
+      ),
+      loadOptionalMap('concept_map'),
+      loadOptionalMap('learned_category_map'),
+    ])
 
-      // Load expenses for this month
-      const { data: expensesData, error: expenseError } = await supabase
-        .from('expenses')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('month', month)
+    for (const { monthRecord, expensesResult, incomesResult } of monthResults) {
+      const month = monthRecord.month
+      const { data: expensesData, error: expenseError } = expensesResult
+      const { data: incomesData, error: incomeError } = incomesResult
 
       if (expenseError) {
         console.error('[Supabase] Error loading expenses:', expenseError)
         continue
       }
-
-      // Load extra incomes for this month
-      const { data: incomesData, error: incomeError } = await supabase
-        .from('extra_incomes')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('month', month)
 
       if (incomeError) {
         console.error('[Supabase] Error loading extra incomes:', incomeError)
@@ -449,38 +542,6 @@ export async function loadUserData(userId: string): Promise<StoredData | null> {
       }
     }
 
-    // 4. Load concept map (optional - may not exist)
-    let conceptMap = {}
-    try {
-      const { data: conceptData } = await supabase
-        .from('concept_map')
-        .select('*')
-        .eq('user_id', userId)
-        .single()
-
-      if (conceptData) {
-        conceptMap = conceptData.data || conceptData
-      }
-    } catch {
-      // Concept map table may not exist - that's fine, optional feature
-    }
-
-    // 5. Load learned category map (optional - may not exist)
-    let learnedCategoryMap = {}
-    try {
-      const { data: learnedData } = await supabase
-        .from('learned_category_map')
-        .select('*')
-        .eq('user_id', userId)
-        .single()
-
-      if (learnedData) {
-        learnedCategoryMap = learnedData.data || learnedData
-      }
-    } catch {
-      // Learned category map table may not exist - that's fine, optional feature
-    }
-
     // Reconstruct StoredData
     const storedData: StoredData = {
       monthlyHistory,
@@ -515,7 +576,10 @@ export async function loadUserData(userId: string): Promise<StoredData | null> {
       monthsLoaded: Object.keys(monthlyHistory).length,
     })
 
-    return parseStoredData(storedData)
+    const parsed = parseStoredData(storedData)
+    // Lo recién leído ES lo que hay en la nube: base para no volver a subirlo sin cambios.
+    seedSavedSnapshots(userId, parsed)
+    return parsed
   } catch (error) {
     console.error('[Supabase] Failed to load user data:', error)
     return null
