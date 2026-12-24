@@ -353,22 +353,18 @@ export async function loadUserData(userId: string): Promise<StoredData | null> {
       return null
     }
 
-    // 2. Load pockets
-    const { data: pocketsData, error: pocketsError } = await supabase
-      .from('pockets')
-      .select('*')
-      .eq('user_id', userId)
+    // 2 y 3. Bolsillos y registros mensuales: consultas independientes, en paralelo.
+    const [pocketsResult, monthlyResult] = await Promise.all([
+      supabase.from('pockets').select('*').eq('user_id', userId),
+      supabase.from('monthly_records').select('*').eq('user_id', userId),
+    ])
+    const { data: pocketsData, error: pocketsError } = pocketsResult
+    const { data: monthlyData, error: monthlyError } = monthlyResult
 
     if (pocketsError) {
       console.error('[Supabase] Error loading pockets:', pocketsError)
       return null
     }
-
-    // 3. Load all monthly records with their expenses and incomes
-    const { data: monthlyData, error: monthlyError } = await supabase
-      .from('monthly_records')
-      .select('*')
-      .eq('user_id', userId)
 
     if (monthlyError) {
       console.error('[Supabase] Error loading monthly records:', monthlyError)
@@ -377,27 +373,50 @@ export async function loadUserData(userId: string): Promise<StoredData | null> {
 
     const monthlyHistory: Record<string, MonthRecord> = {}
 
-    for (const monthRecord of monthlyData || []) {
-      const month = monthRecord.month
+    // Gastos e ingresos de TODOS los meses, más los dos mapas opcionales, se piden a la vez.
+    // Antes eran ~2 consultas seguidas por mes (más de 20 en total), que en datos móviles
+    // dejaban la pantalla de carga varios segundos. Se mantiene una consulta por mes (y no una
+    // sola) para no chocar con el límite de 1000 filas por consulta de Supabase.
+    const loadOptionalMap = async (table: string): Promise<Record<string, string>> => {
+      try {
+        const { data } = await supabase.from(table).select('*').eq('user_id', userId).single()
+        return data ? (data.data ?? data) : {}
+      } catch {
+        // La tabla puede no existir: es una función opcional.
+        return {}
+      }
+    }
+    const [monthResults, conceptMap, learnedCategoryMap] = await Promise.all([
+      Promise.all(
+        (monthlyData || []).map(async (monthRecord) => {
+          const [expensesResult, incomesResult] = await Promise.all([
+            supabase
+              .from('expenses')
+              .select('*')
+              .eq('user_id', userId)
+              .eq('month', monthRecord.month),
+            supabase
+              .from('extra_incomes')
+              .select('*')
+              .eq('user_id', userId)
+              .eq('month', monthRecord.month),
+          ])
+          return { monthRecord, expensesResult, incomesResult }
+        })
+      ),
+      loadOptionalMap('concept_map'),
+      loadOptionalMap('learned_category_map'),
+    ])
 
-      // Load expenses for this month
-      const { data: expensesData, error: expenseError } = await supabase
-        .from('expenses')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('month', month)
+    for (const { monthRecord, expensesResult, incomesResult } of monthResults) {
+      const month = monthRecord.month
+      const { data: expensesData, error: expenseError } = expensesResult
+      const { data: incomesData, error: incomeError } = incomesResult
 
       if (expenseError) {
         console.error('[Supabase] Error loading expenses:', expenseError)
         continue
       }
-
-      // Load extra incomes for this month
-      const { data: incomesData, error: incomeError } = await supabase
-        .from('extra_incomes')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('month', month)
 
       if (incomeError) {
         console.error('[Supabase] Error loading extra incomes:', incomeError)
@@ -447,38 +466,6 @@ export async function loadUserData(userId: string): Promise<StoredData | null> {
         pockets: resolvedPockets,
         manualBudget: monthRecord.manual_budget,
       }
-    }
-
-    // 4. Load concept map (optional - may not exist)
-    let conceptMap = {}
-    try {
-      const { data: conceptData } = await supabase
-        .from('concept_map')
-        .select('*')
-        .eq('user_id', userId)
-        .single()
-
-      if (conceptData) {
-        conceptMap = conceptData.data || conceptData
-      }
-    } catch {
-      // Concept map table may not exist - that's fine, optional feature
-    }
-
-    // 5. Load learned category map (optional - may not exist)
-    let learnedCategoryMap = {}
-    try {
-      const { data: learnedData } = await supabase
-        .from('learned_category_map')
-        .select('*')
-        .eq('user_id', userId)
-        .single()
-
-      if (learnedData) {
-        learnedCategoryMap = learnedData.data || learnedData
-      }
-    } catch {
-      // Learned category map table may not exist - that's fine, optional feature
     }
 
     // Reconstruct StoredData
