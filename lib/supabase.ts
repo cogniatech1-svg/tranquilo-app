@@ -21,6 +21,48 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 })
 
+// ── Registro de lo que ya está en la nube ─────────────────────────────────────
+// Guardar TODOS los meses en cada cambio eran ~50 peticiones seguidas (15-25 s en datos
+// móviles) y, como el mes actual se subía al final, un gasto nuevo se perdía si el celular
+// congelaba la app a mitad. Ahora se recuerda, por persona, la "firma" de cada parte (mes,
+// bolsillos, mapas) que se guardó COMPLETA y sin fallos; solo se vuelve a subir lo que cambió.
+// Si una parte falla, no se anota y se reintenta en el siguiente guardado. Vive en memoria: tras
+// recargar la app, loadUserData la inicializa con lo que acaba de leer de la nube.
+const savedSnapshots = new Map<string, Map<string, string>>()
+
+function snapshotsOf(userId: string): Map<string, string> {
+  let snapshots = savedSnapshots.get(userId)
+  if (!snapshots) {
+    snapshots = new Map()
+    savedSnapshots.set(userId, snapshots)
+  }
+  return snapshots
+}
+
+export function monthSignature(record: MonthRecord): string {
+  return JSON.stringify([
+    record.income,
+    record.savings,
+    record.manualBudget ?? null,
+    record.pockets ?? null,
+    record.expenses ?? [],
+    record.extraIncomes ?? [],
+  ])
+}
+
+/** Olvida lo anotado (para las pruebas y al cerrar sesión). */
+export function resetSavedSnapshots(): void {
+  savedSnapshots.clear()
+}
+
+function seedSavedSnapshots(userId: string, data: StoredData): void {
+  const snapshots = new Map<string, string>()
+  for (const [month, record] of Object.entries(data.monthlyHistory ?? {})) {
+    snapshots.set(`month:${month}`, monthSignature(record))
+  }
+  savedSnapshots.set(userId, snapshots)
+}
+
 /**
  * Save user financial data to Supabase (normalized schema)
  * Stores to: users, pockets, monthly_records, expenses, extra_incomes, concept_map, learned_category_map
@@ -112,7 +154,10 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
     console.log('[Supabase] 🟡 Guardando pockets:', {
       pocketCount: data.pockets?.length ?? 0,
     })
-    if (data.pockets && data.pockets.length > 0) {
+    const pocketsSignature = JSON.stringify(data.pockets ?? [])
+    const snapshots = snapshotsOf(userId)
+    if (data.pockets && data.pockets.length > 0 && snapshots.get('pockets') !== pocketsSignature) {
+      const pocketFailuresBefore = failures.length
       const { error: pocketError } = await supabase.from('pockets').upsert(
         data.pockets.map((pocket) => ({
           user_id: userId,
@@ -142,6 +187,7 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
           failures.push('bolsillos eliminados')
         }
       }
+      if (failures.length === pocketFailuresBefore) snapshots.set('pockets', pocketsSignature)
     }
 
     // 3. Save monthly records with their expenses and extra incomes
@@ -149,7 +195,19 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
       monthCount: data.monthlyHistory ? Object.keys(data.monthlyHistory).length : 0,
     })
     if (data.monthlyHistory) {
-      for (const [monthKey, monthRecord] of Object.entries(data.monthlyHistory)) {
+      // El mes actual primero: es donde la persona registra, y si la app se congela a mitad
+      // del guardado lo más importante ya quedó en la nube.
+      const monthKeys = Object.keys(data.monthlyHistory)
+      if (data.currentMonth && monthKeys.includes(data.currentMonth)) {
+        monthKeys.splice(monthKeys.indexOf(data.currentMonth), 1)
+        monthKeys.unshift(data.currentMonth)
+      }
+      for (const monthKey of monthKeys) {
+        const monthRecord = data.monthlyHistory[monthKey]
+        const signature = monthSignature(monthRecord)
+        // Sin cambios desde el último guardado completo de este mes: nada que subir.
+        if (snapshots.get(`month:${monthKey}`) === signature) continue
+        const monthFailuresBefore = failures.length
         // Upsert monthly_records
         if (monthRecord.manualBudget !== undefined && monthRecord.manualBudget !== null) {
           console.log(
@@ -267,11 +325,18 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
         }
         // When currentIncomeIds is empty: skip deletion to avoid wiping data
         // that wasn't yet loaded into local state.
+
+        if (failures.length === monthFailuresBefore) snapshots.set(`month:${monthKey}`, signature)
       }
     }
 
     // 4. Save concept map (optional - continue even if it fails)
-    if (data.conceptMap && Object.keys(data.conceptMap).length > 0) {
+    const conceptSignature = JSON.stringify(data.conceptMap ?? {})
+    if (
+      data.conceptMap &&
+      Object.keys(data.conceptMap).length > 0 &&
+      snapshots.get('concept') !== conceptSignature
+    ) {
       const { error: conceptError } = await supabase.from('concept_map').upsert(
         {
           user_id: userId,
@@ -284,11 +349,18 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
       if (conceptError) {
         console.warn('[Supabase] ⚠️ Warning saving concept map (non-blocking):', conceptError)
         // Don't throw - concept map is optional
+      } else {
+        snapshots.set('concept', conceptSignature)
       }
     }
 
     // 5. Save learned category map (optional - continue even if it fails)
-    if (data.learnedCategoryMap && Object.keys(data.learnedCategoryMap).length > 0) {
+    const learnedSignature = JSON.stringify(data.learnedCategoryMap ?? {})
+    if (
+      data.learnedCategoryMap &&
+      Object.keys(data.learnedCategoryMap).length > 0 &&
+      snapshots.get('learned') !== learnedSignature
+    ) {
       const { error: learnedError } = await supabase.from('learned_category_map').upsert(
         {
           user_id: userId,
@@ -304,6 +376,8 @@ export async function saveUserData(userId: string, data: StoredData): Promise<vo
           learnedError
         )
         // Don't throw - learned category map is optional
+      } else {
+        snapshots.set('learned', learnedSignature)
       }
     }
     if (failures.length > 0) {
@@ -502,7 +576,10 @@ export async function loadUserData(userId: string): Promise<StoredData | null> {
       monthsLoaded: Object.keys(monthlyHistory).length,
     })
 
-    return parseStoredData(storedData)
+    const parsed = parseStoredData(storedData)
+    // Lo recién leído ES lo que hay en la nube: base para no volver a subirlo sin cambios.
+    seedSavedSnapshots(userId, parsed)
+    return parsed
   } catch (error) {
     console.error('[Supabase] Failed to load user data:', error)
     return null

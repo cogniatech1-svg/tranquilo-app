@@ -2,11 +2,15 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
 const { from } = vi.hoisted(() => ({ from: vi.fn() }))
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ from, auth: { getSession: vi.fn() } }),
+  createClient: () => ({
+    from,
+    auth: { getSession: vi.fn(async () => ({ data: { session: null } })) },
+  }),
 }))
 
 const userId = 'cuenta-ficticia'
 const months = ['2026-10', '2026-11', '2026-12']
+const writes: string[] = []
 
 type Row = Record<string, unknown>
 const tables: Record<string, Row[]> = {}
@@ -19,6 +23,13 @@ function query(table: string) {
   const filters: Record<string, unknown> = {}
   const builder = {
     select: () => builder,
+    upsert: async (payload: unknown) => {
+      const rows = Array.isArray(payload) ? payload : [payload]
+      writes.push(`${table}:${(rows[0] as { month?: string }).month ?? ''}`)
+      return { error: null }
+    },
+    delete: () => builder,
+    not: async () => ({ error: null }),
     eq: (column: string, value: unknown) => {
       filters[column] = value
       return builder
@@ -46,11 +57,12 @@ function query(table: string) {
 }
 
 let loadUserData: typeof import('../supabase').loadUserData
+let saveUserData: typeof import('../supabase').saveUserData
 
 beforeAll(async () => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://tranquilo.invalid')
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valor-ficticio')
-  ;({ loadUserData } = await import('../supabase'))
+  ;({ loadUserData, saveUserData } = await import('../supabase'))
 })
 afterAll(() => vi.unstubAllEnvs())
 
@@ -58,6 +70,7 @@ beforeEach(() => {
   inFlight = 0
   maxInFlight = 0
   monthQueries = 0
+  writes.length = 0
   tables.users = [{ id: userId, country_code: 'CO' }]
   tables.pockets = []
   tables.monthly_records = months.map((month) => ({
@@ -104,6 +117,13 @@ it('pide los gastos e ingresos de todos los meses a la vez y devuelve lo mismo q
   expect(data?.monthlyHistory?.['2026-10']?.extraIncomes).toEqual([])
   expect(data?.conceptMap).toEqual({ almuerzo: 'comida' })
   expect(data?.learnedCategoryMap).toEqual({})
+})
+
+it('tras cargar, guardar lo mismo no vuelve a subir ningún mes', async () => {
+  const data = await loadUserData(userId)
+  expect(data).not.toBeNull()
+  await saveUserData(userId, data!)
+  expect(writes.filter((w) => /^(monthly_records|expenses|extra_incomes):/.test(w))).toEqual([])
 })
 
 it('responde null y no consulta meses si la persona no existe', async () => {

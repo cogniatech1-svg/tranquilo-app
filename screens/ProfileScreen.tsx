@@ -5,7 +5,7 @@ import { AvatarEditor } from '../components/AvatarEditor'
 import type { CountryConfig } from '../lib/config'
 import type { Expense, ExtraIncome, StoredData, UserProfile } from '../lib/types'
 import { migrateToMonthlyHistory, capitalizeWords } from '../lib/migrations'
-import { saveUserData } from '../lib/supabase'
+import { resetSavedSnapshots, saveUserData } from '../lib/supabase'
 import { getDefaultMonthRecord, normalizeMonthKey } from '../lib/utils'
 import { normalizePocketId } from '../lib/dataMigration'
 import { openPrivacyPolicy } from '../legal/PrivacyPolicy'
@@ -225,7 +225,8 @@ export function ProfileScreen({
         conceptMap: !!data.conceptMap ? Object.keys(data.conceptMap).length : 0,
       })
 
-      // Force save to Supabase
+      // Force save to Supabase. Olvidar lo anotado como "ya guardado" para que suba TODO.
+      resetSavedSnapshots()
       try {
         await saveUserData(userId, data)
       } catch (saveError) {

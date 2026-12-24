@@ -141,6 +141,20 @@ export default function Home() {
   const authSavedForUserRef = useRef<string | null>(null)
   // Mutex: prevents concurrent Supabase saves (upsert+delete-stale is not safe under concurrency)
   const saveInProgressRef = useRef(false)
+  // Un guardado que llegó mientras otro corría NO se descarta: se anota y, al terminar el que
+  // corría, se vuelve a lanzar con el estado más reciente (antes se perdía hasta el próximo cambio).
+  const resaveRequestedRef = useRef(false)
+  // Si la conexión se cortó mientras la app estaba oculta (Android congela la app al salir),
+  // se reintenta al volver, sin mostrar un error alarmante.
+  const retrySaveOnVisibleRef = useRef(false)
+  const [saveTick, setSaveTick] = useState(0)
+  const releaseSave = useCallback(() => {
+    saveInProgressRef.current = false
+    if (resaveRequestedRef.current) {
+      resaveRequestedRef.current = false
+      setSaveTick((tick) => tick + 1)
+    }
+  }, [])
   // Tracks which userId already triggered the guest→auth migration (prevents double-fire:
   // React invoca dos veces las funciones updater de setState en dev/Strict Mode, y este
   // efecto async no puede vivir dentro de un updater sin duplicarse).
@@ -888,6 +902,7 @@ export default function Home() {
       // (e.g. user interaction) once the in-progress save completes and releases the mutex.
       if (saveInProgressRef.current) {
         console.log('[AUTH-SAVE] ⏭️ Save in progress, deferring to next dep change...')
+        resaveRequestedRef.current = true
         return
       }
 
@@ -927,9 +942,7 @@ export default function Home() {
           console.error('[AUTH-SAVE] ❌ Error en save post-autenticación:', error)
           setSyncError(`Error sincronizando datos de migración: ${errorMsg}`)
         })
-        .finally(() => {
-          saveInProgressRef.current = false
-        })
+        .finally(releaseSave)
     }
   }, [
     userId,
@@ -943,6 +956,8 @@ export default function Home() {
     countryCode,
     isPrivacyMode,
     profileData,
+    saveTick,
+    releaseSave,
   ])
 
   // ── Persist to localStorage + Supabase ───────────────────────────────────
@@ -1032,6 +1047,7 @@ export default function Home() {
       if (saveUserId) {
         if (saveInProgressRef.current) {
           console.log('[AUTO-SAVE] Skipping Supabase save: another save already in progress')
+          resaveRequestedRef.current = true
           return
         }
         saveInProgressRef.current = true
@@ -1049,9 +1065,15 @@ export default function Home() {
         } catch (error) {
           const errorMsg = getErrorMessage(error)
           console.error('[AUTO-SAVE] ❌ Error guardando a Supabase:', error)
-          setSyncError(`Error de sincronización: ${errorMsg}`)
+          if (document.visibilityState === 'hidden') {
+            // La app estaba saliendo y el sistema cortó la conexión: no es una falla real.
+            // Los datos siguen en el dispositivo; se reintenta al volver.
+            retrySaveOnVisibleRef.current = true
+          } else {
+            setSyncError(`Error de sincronización: ${errorMsg}`)
+          }
         } finally {
-          saveInProgressRef.current = false
+          releaseSave()
           setIsSyncing(false)
         }
       }
@@ -1071,6 +1093,8 @@ export default function Home() {
     isPrivacyMode,
     activeMonth,
     isAuthenticating,
+    saveTick,
+    releaseSave,
   ])
 
   // ── Guardar inmediatamente cuando el usuario sale de la app ───────────────
@@ -1078,6 +1102,14 @@ export default function Home() {
   // Evita perder datos si la app se cierra antes del debounce de 2 segundos
   useEffect(() => {
     const handleVisibilityChange = async () => {
+      if (document.visibilityState === 'visible') {
+        // Si el guardado al salir se cortó, reintentar ahora que la app volvió.
+        if (retrySaveOnVisibleRef.current) {
+          retrySaveOnVisibleRef.current = false
+          setSaveTick((tick) => tick + 1)
+        }
+        return
+      }
       if (document.visibilityState === 'hidden' && dataLoadedRef.current) {
         const saveUserId = userId || guestUserId
         if (!saveUserId) return
@@ -1113,6 +1145,7 @@ export default function Home() {
 
         if (saveInProgressRef.current) {
           console.log('[VISIBILITY] Skipping Supabase save: another save already in progress')
+          resaveRequestedRef.current = true
           return
         }
         saveInProgressRef.current = true
@@ -1127,11 +1160,15 @@ export default function Home() {
           setSyncError(null)
           setLastSyncTime(Date.now())
         } catch (e) {
-          const errorMsg = getErrorMessage(e)
-          console.error('[VISIBILITY] ❌ Error guardando al salir:', e)
-          setSyncError(`Error crítico al salir: ${errorMsg}`)
+          // Salir de la app corta la conexión con frecuencia: no se muestra como error. Los datos
+          // ya quedaron en el dispositivo y se reintenta al volver a la app.
+          console.warn(
+            '[VISIBILITY] ⚠️ Guardado al salir interrumpido, se reintentará al volver:',
+            e
+          )
+          retrySaveOnVisibleRef.current = true
         } finally {
-          saveInProgressRef.current = false
+          releaseSave()
         }
       }
     }
@@ -1148,6 +1185,7 @@ export default function Home() {
     countryCode,
     isPrivacyMode,
     activeMonth,
+    releaseSave,
   ])
 
   // ── Safety net: re-fetch current month if empty after hydration ────────────
@@ -1273,6 +1311,7 @@ export default function Home() {
 
       if (saveInProgressRef.current) {
         console.log('[SAVE-NOW] Skipping Supabase save: another save already in progress')
+        resaveRequestedRef.current = true
         return
       }
       saveInProgressRef.current = true
@@ -1283,12 +1322,18 @@ export default function Home() {
         setLastSyncTime(Date.now())
       } catch (e) {
         console.error('[SAVE-NOW] ❌ Error en guardado inmediato:', e)
-        setSyncError(`Error de sincronización: ${getErrorMessage(e)}`)
+        if (document.visibilityState === 'hidden') {
+          // La app pasó a segundo plano y el sistema cortó la conexión: se reintenta al volver.
+          retrySaveOnVisibleRef.current = true
+        } else {
+          setSyncError(`Error de sincronización: ${getErrorMessage(e)}`)
+        }
       } finally {
-        saveInProgressRef.current = false
+        releaseSave()
       }
     },
     [
+      releaseSave,
       userId,
       guestUserId,
       activeMonth,
@@ -2211,9 +2256,7 @@ export default function Home() {
           .catch((err) => {
             console.error('[onboarding] Error saving to Supabase:', err)
           })
-          .finally(() => {
-            saveInProgressRef.current = false
-          })
+          .finally(releaseSave)
       }
 
       const storageKey = `${STORAGE_KEY}_${currentUserId}`
@@ -2224,7 +2267,7 @@ export default function Home() {
 
       setScreen('main')
     },
-    [userId, guestUserId]
+    [userId, guestUserId, releaseSave]
   )
 
   // ── Show recovery screen for data restoration ──────────────────────────────
